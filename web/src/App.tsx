@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { NavLink, Route, Routes, Link } from 'react-router-dom';
+import { NavLink, Route, Routes, Link, useNavigate } from 'react-router-dom';
 import { api, ApiError, type Me, type Role } from './api.ts';
 import { MODULES, type Module } from './modules.ts';
+import { Page, Forbidden, useLoad, useActiveBusiness } from './ui.tsx';
+import { BusinessList, BusinessDetail, ActiveProducts } from './Businesses.tsx';
+import type { Business } from './api.ts';
 
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
@@ -58,8 +61,10 @@ function AuthPage({ onDone }: { onDone: () => void }) {
 
 // ---------------------------------------------------------------- shell
 function Shell({ me, refresh }: { me: Me; refresh: () => void }) {
-  const groups = [...new Set(MODULES.map((m) => m.group))];
   const can = (p: string) => me.permissions.includes(p);
+  // Client members only get the pages that concern their own businesses.
+  const modules = me.activeWorkspace?.role === 'client' ? MODULES.filter((m) => CLIENT_PATHS.includes(m.path)) : MODULES;
+  const groups = [...new Set(modules.map((m) => m.group))];
 
   return (
     <div className="shell">
@@ -69,7 +74,7 @@ function Shell({ me, refresh }: { me: Me; refresh: () => void }) {
           {groups.map((g) => (
             <div key={g} className="nav-group">
               <div className="nav-label">{g}</div>
-              {MODULES.filter((m) => m.group === g).map((m) => (
+              {modules.filter((m) => m.group === g).map((m) => (
                 <NavLink key={m.path} to={m.path} end className="nav-item">
                   <span className="nav-icon" aria-hidden>{m.icon}</span>{m.label}
                   {!m.ready && <span className="pill">S{m.stage}</span>}
@@ -86,8 +91,11 @@ function Shell({ me, refresh }: { me: Me; refresh: () => void }) {
             <Routes>
               <Route path="/" element={<Dashboard me={me} />} />
               <Route path="/activity" element={can('audit:read') ? <Activity /> : <Forbidden />} />
-              <Route path="/integrations" element={<Integrations />} />
-              <Route path="/settings" element={<Settings me={me} refresh={refresh} />} />
+              <Route path="/integrations" element={can('workspace:read') ? <Integrations /> : <Forbidden />} />
+              <Route path="/settings" element={can('workspace:read') ? <Settings me={me} refresh={refresh} /> : <Forbidden />} />
+              <Route path="/businesses" element={<BusinessList me={me} />} />
+              <Route path="/businesses/:id/:tab?" element={<BusinessDetail me={me} />} />
+              <Route path="/products" element={<ActiveProducts me={me} />} />
               {MODULES.filter((m) => !m.ready).map((m) => <Route key={m.path} path={m.path} element={<Planned m={m} />} />)}
               <Route path="*" element={<Page title="Not found"><p className="muted">This page does not exist.</p></Page>} />
             </Routes>
@@ -120,6 +128,7 @@ function TopBar({ me, refresh }: { me: Me; refresh: () => void }) {
           <option value="__new">+ New workspace…</option>
         </select>
       </label>
+      {me.activeWorkspace && <BusinessSwitch orgId={me.activeWorkspace.id} />}
       <div className="topbar-right">
         {me.activeWorkspace && <span className={`role role-${me.activeWorkspace.role}`}>{me.activeWorkspace.role}</span>}
         <span>{me.user.name}</span>
@@ -129,24 +138,39 @@ function TopBar({ me, refresh }: { me: Me; refresh: () => void }) {
   );
 }
 
-// ---------------------------------------------------------------- pages
-const Page = ({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) => (
-  <section><h1>{title}</h1>{subtitle && <p className="muted subtitle">{subtitle}</p>}{children}</section>
-);
-const Forbidden = () => <Page title="Restricted"><p className="muted">Your role in this workspace does not include access to this page.</p></Page>;
+const CLIENT_PATHS = ['/', '/businesses', '/products'];
 
-function useLoad<T>(path: string) {
-  const [state, setState] = useState<{ data?: T; error?: string }>({});
-  const reload = useCallback(() => api<T>('GET', path).then((data) => setState({ data }), (e) => setState({ error: e.message })), [path]);
-  useEffect(() => { reload(); }, [reload]);
-  return { ...state, reload };
+/** The business everything else works on; remembered per workspace. */
+function BusinessSwitch({ orgId }: { orgId: string }) {
+  const list = useLoad<Business[]>('/businesses');
+  const [active, setActive] = useActiveBusiness(orgId);
+  const nav = useNavigate();
+  const known = list.data?.some((b) => b.id === active);
+  useEffect(() => { if (active && list.data && !known) list.reload(); }, [active]); // a business created since the list loaded
+  return (
+    <label className="ws-switch">
+      <span className="muted">Business</span>
+      <select value={known ? active! : ''} onFocus={() => list.reload()} onChange={(e) => {
+        if (e.target.value === '__new') return nav('/businesses');
+        setActive(e.target.value || null);
+        if (location.pathname.startsWith('/businesses/')) nav(`/businesses/${e.target.value}`);
+      }}>
+        <option value="">— Select business —</option>
+        {list.data?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+        <option value="__new">Manage businesses…</option>
+      </select>
+    </label>
+  );
 }
 
+// ---------------------------------------------------------------- pages
 type Integrations = { ffmpeg: { available: boolean; detail: string | null }; meta: { connected: boolean; detail: string }; ai: { configured: boolean; detail: string } };
 type AuditEntry = { id: number; action: string; target: string | null; meta: object; created_at: string; user_name: string | null };
 
 function Dashboard({ me }: { me: Me }) {
-  const integ = useLoad<Integrations>('/integrations');
+  const staff = me.permissions.includes('workspace:read');
+  const integ = useLoad<Integrations>(staff ? '/integrations' : null);
+  const businesses = useLoad<Business[]>('/businesses');
   const canAudit = me.permissions.includes('audit:read');
   const total = MODULES.length;
   const ready = MODULES.filter((m) => m.ready).length;
@@ -154,14 +178,14 @@ function Dashboard({ me }: { me: Me }) {
   return (
     <Page title={`Welcome, ${me.user.name.split(' ')[0]}`} subtitle={`${me.activeWorkspace!.name} · platform foundation live (${ready}/${total} modules). New modules unlock stage by stage.`}>
       <div className="stats">
-        <Stat label="Businesses & clients" value="—" hint="Stage 2" />
+        <Stat label="Businesses & clients" value={String(businesses.data?.length ?? '…')} hint={<Link to="/businesses">Manage</Link>} />
+        <Stat label="Products & services" value={String(businesses.data?.reduce((n, b) => n + (b.productCount ?? 0), 0) ?? '…')} hint="Across all businesses" />
         <Stat label="Creatives" value="—" hint="Stage 3" />
-        <Stat label="Live campaigns" value="—" hint="Stage 11" />
         <Stat label="Ad spend (30 days)" value="—" hint="Real Meta data, Stage 13" />
       </div>
 
       <div className="grid-2">
-        <div className="card">
+        {staff && <div className="card">
           <h3>Platform readiness</h3>
           {integ.error && <div className="error">{integ.error}</div>}
           {integ.data && <ul className="status-list">
@@ -169,13 +193,13 @@ function Dashboard({ me }: { me: Me }) {
             <Status ok={integ.data.ai.configured} label="AI provider" detail={integ.data.ai.configured ? 'API key configured' : 'Not configured — optional until Stage 4'} />
             <Status ok={integ.data.meta.connected} label="Meta advertising account" detail="Not connected — arrives in Stage 11" />
           </ul>}
-        </div>
+        </div>}
         {canAudit && <RecentActivity />}
       </div>
 
       <h2 className="section-title">Modules</h2>
       <div className="modules">
-        {MODULES.filter((m) => m.path !== '/').map((m) => (
+        {MODULES.filter((m) => m.path !== '/' && (staff || CLIENT_PATHS.includes(m.path))).map((m) => (
           <Link key={m.path} to={m.path} className="card module">
             <div className="module-head"><span className="module-icon" aria-hidden>{m.icon}</span>{m.label}
               <span className={`pill ${m.ready ? 'pill-ok' : ''}`}>{m.ready ? 'Live' : `Stage ${m.stage}`}</span></div>
@@ -187,7 +211,7 @@ function Dashboard({ me }: { me: Me }) {
   );
 }
 
-const Stat = ({ label, value, hint }: { label: string; value: string; hint: string }) => (
+const Stat = ({ label, value, hint }: { label: string; value: string; hint: ReactNode }) => (
   <div className="card stat"><div className="muted">{label}</div><div className="stat-value">{value}</div><small className="muted">{hint}</small></div>
 );
 const Status = ({ ok, label, detail }: { ok: boolean; label: string; detail: string }) => (
@@ -234,7 +258,7 @@ function Integrations() {
 }
 
 type Member = { id: string; email: string; name: string; role: Role };
-const ROLES: Role[] = ['viewer', 'editor', 'admin', 'owner'];
+const ROLES: Role[] = ['client', 'viewer', 'editor', 'admin', 'owner'];
 
 function Settings({ me, refresh }: { me: Me; refresh: () => void }) {
   const members = useLoad<Member[]>('/workspace/members');
@@ -262,7 +286,7 @@ function Settings({ me, refresh }: { me: Me; refresh: () => void }) {
 
       <div className="card">
         <h3>Members</h3>
-        <p className="muted small">Owner: everything. Admin: settings, members, activity log (and, later, campaign approvals). Editor: create and edit work. Viewer: read only.</p>
+        <p className="muted small">Owner: everything. Admin: settings, members, activity log (and, later, campaign approvals). Editor: create and edit work. Viewer: read only. Client: read only, and only the businesses you grant them.</p>
         <table className="table"><thead><tr><th>Name</th><th>Email</th><th>Role</th>{canManage && <th />}</tr></thead>
           <tbody>{members.data?.map((m) => (
             <tr key={m.id}>
@@ -270,7 +294,8 @@ function Settings({ me, refresh }: { me: Me; refresh: () => void }) {
               <td>{canManage && m.id !== me.user.id
                 ? <select aria-label={`Role for ${m.name}`} value={m.role} onChange={(e) => run(() => api('PATCH', `/workspace/members/${m.id}`, { role: e.target.value }), 'Role updated')}>
                     {ROLES.map((r) => <option key={r}>{r}</option>)}</select>
-                : m.role}</td>
+                : m.role}
+                {canManage && m.role === 'client' && <ClientAccess userId={m.id} onError={(err) => setMsg({ err })} />}</td>
               {canManage && <td>{m.id !== me.user.id && <button className="btn ghost danger" onClick={() => confirm(`Remove ${m.name} from this workspace?`) && run(() => api('DELETE', `/workspace/members/${m.id}`), 'Member removed')}>Remove</button>}</td>}
             </tr>
           ))}</tbody>
@@ -304,5 +329,28 @@ function NoWorkspace({ refresh }: { refresh: () => void }) {
     <Page title="No active workspace" subtitle="You are not a member of any workspace, or you were removed from the last one.">
       <button className="btn primary" onClick={async () => { const name = prompt('Workspace name'); if (name?.trim()) { await api('POST', '/workspaces', { name }); refresh(); } }}>Create a workspace</button>
     </Page>
+  );
+}
+
+/** Which businesses a client member can see. */
+function ClientAccess({ userId, onError }: { userId: string; onError: (e: string) => void }) {
+  const all = useLoad<Business[]>('/businesses');
+  const granted = useLoad<string[]>(`/workspace/members/${userId}/businesses`);
+  const [pending, setPending] = useState<string[] | null>(null); // optimistic selection
+  const selected = pending ?? granted.data ?? [];
+  const toggle = async (id: string, on: boolean) => {
+    const next = on ? [...selected, id] : selected.filter((x) => x !== id);
+    setPending(next);
+    try { await api('PUT', `/workspace/members/${userId}/businesses`, { businessIds: next }); await granted.reload(); } catch (e) { onError((e as Error).message); }
+    setPending(null);
+  };
+  return (
+    <details className="access">
+      <summary>{selected.length} business{selected.length === 1 ? '' : 'es'}</summary>
+      {all.data?.length === 0 && <small className="muted">No businesses yet.</small>}
+      {all.data?.map((b) => (
+        <label key={b.id} className="check"><input type="checkbox" checked={selected.includes(b.id)} onChange={(e) => toggle(b.id, e.target.checked)} />{b.name}</label>
+      ))}
+    </details>
   );
 }

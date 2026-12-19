@@ -5,8 +5,8 @@ export const MODULES: Module[] = [
   { path: '/', label: 'Dashboard', group: 'Overview', stage: 1, ready: true, icon: '◧', summary: 'Workspace overview, platform readiness and recent activity.' },
   { path: '/agent', label: 'AI Agent', group: 'Overview', stage: 10, icon: '✦', summary: 'One instruction in, a full campaign out: strategy, creatives, copy and a Meta campaign prepared for your approval.' },
 
-  { path: '/businesses', label: 'Businesses & Clients', group: 'Clients', stage: 2, icon: '▣', summary: 'Each business with its own logo, colours, fonts, information, products, preferences and connected ad accounts — strictly separated.' },
-  { path: '/products', label: 'Products & Services', group: 'Clients', stage: 2, icon: '◫', summary: 'Product catalogue with prices, offers and photos, reused by every creative and campaign.' },
+  { path: '/businesses', label: 'Businesses & Clients', group: 'Clients', stage: 2, ready: true, icon: '▣', summary: 'Each business with its own logo, colours, fonts, information, products, preferences and connected ad accounts — strictly separated.' },
+  { path: '/products', label: 'Products & Services', group: 'Clients', stage: 2, ready: true, icon: '◫', summary: 'Product catalogue with prices, offers and photos, reused by every creative and campaign.' },
 
   { path: '/studio/design', label: 'Graphic Design Studio', group: 'Creative Studio', stage: 3, icon: '◩', summary: 'Layer-based poster and ad editor with brand-aware AI layouts, editable text, price tags and high-resolution export.' },
   { path: '/studio/video', label: 'Video Studio', group: 'Creative Studio', stage: 6, icon: '▶', summary: 'Multi-track timeline editor and AI automatic editing that turns raw clips into finished ad videos (FFmpeg rendering).' },

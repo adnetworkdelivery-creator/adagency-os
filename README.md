@@ -35,7 +35,9 @@ CREATE DATABASE adagency OWNER adagency;
 
 **Tenancy.** A *workspace* is your agency. Businesses/clients (Stage 2) live inside a workspace. Every tenant table carries `org_id` and is protected by Postgres Row-Level Security; queries run through `withTenant()`, which sets `app.org_id` for the transaction. A query that forgets its filter still sees nothing from other workspaces.
 
-**Roles.** `owner > admin > editor > viewer`, checked on the server from one permission map (`server/auth.ts`). The UI only hides what the server already refuses.
+**Roles.** `owner > admin > editor > viewer > client`, checked on the server from one permission map (`server/auth.ts`). A *client* is an external business owner: read-only and limited to the businesses granted to them — enforced by RLS too (`app.business_ids`). The UI only hides what the server already refuses.
+
+**Uploads.** Images are checked by their bytes (PNG/JPEG/WebP; SVG refused), max 10 MB, stored under `UPLOAD_DIR` (default `./uploads`), served only to members who can see that business.
 
 **Security in place.** Login/register rate limiting, constant-time login (no account enumeration), JSON-only mutating requests (CSRF), helmet security headers + CSP, input validation on every route, audit log of significant actions, secrets only in server env.
 

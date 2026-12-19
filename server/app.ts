@@ -7,31 +7,31 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import multipart from '@fastify/multipart';
 import { type Db, withTenant, audit } from './db.ts';
+import { businessRoutes } from './businesses.ts';
+import { HttpError } from './http.ts';
+import { MAX_UPLOAD_BYTES } from './storage.ts';
 import { hashPassword, verifyPassword, DUMMY_HASH, newSessionToken, hashToken, can, permissionsFor, ROLE_RANK, type Role, type Permission } from './auth.ts';
 
 const SESSION_DAYS = 14;
 const COOKIE = 'sid';
 
-type Auth = { userId: string; orgId: string | null; role: Role | null; tokenHash: Buffer };
+type Auth = { userId: string; orgId: string | null; role: Role | null; tokenHash: Buffer; businessIds: string[] | '*' };
 declare module 'fastify' {
   interface FastifyRequest { auth: Auth }
 }
 
-export class HttpError extends Error {
-  status: number;
-  constructor(status: number, message: string) { super(message); this.status = status; }
-}
 
 const email = { type: 'string', format: 'email', maxLength: 254 } as const;
 const name = { type: 'string', minLength: 1, maxLength: 120 } as const;
 const password = { type: 'string', minLength: 10, maxLength: 200 } as const;
-const role = { type: 'string', enum: ['owner', 'admin', 'editor', 'viewer'] } as const;
+const role = { type: 'string', enum: ['owner', 'admin', 'editor', 'viewer', 'client'] } as const;
 const uuid = { type: 'string', format: 'uuid' } as const;
 const body = (properties: object, required: string[]) => ({ body: { type: 'object', additionalProperties: false, properties, required } });
 
 export async function buildApp(db: Db, opts: { production?: boolean; logger?: boolean } = {}) {
-  const app = Fastify({ logger: opts.logger ?? false, trustProxy: true, bodyLimit: 1_000_000 });
+  const app = Fastify({ logger: opts.logger ?? false, trustProxy: true, bodyLimit: 1_000_000, ajv: { customOptions: { removeAdditional: false } } });
   const secureCookie = !!opts.production;
 
   await app.register(helmet, {
@@ -39,11 +39,16 @@ export async function buildApp(db: Db, opts: { production?: boolean; logger?: bo
   });
   await app.register(cookie);
   await app.register(rateLimit, { global: false });
+  await app.register(multipart, { limits: { files: 1, fileSize: MAX_UPLOAD_BYTES, fields: 5 } });
 
   // CSRF: browsers can only send a cross-site application/json POST after a CORS preflight, which we never allow.
   app.addHook('onRequest', async (req) => {
     if (req.method === 'GET' || req.method === 'HEAD' || !req.url.startsWith('/api/')) return;
-    if (!req.headers['content-type']?.startsWith('application/json')) throw new HttpError(415, 'Requests must be JSON');
+    const type = req.headers['content-type'] ?? '';
+    if (type.startsWith('application/json')) return;
+    // File uploads: a custom header also forces a preflight, so cross-site forms cannot send it.
+    if (type.startsWith('multipart/form-data') && req.headers['x-requested-with'] === 'fetch') return;
+    throw new HttpError(415, 'Requests must be JSON');
   });
 
   app.setErrorHandler((err: any, req, reply) => {
@@ -70,7 +75,11 @@ export async function buildApp(db: Db, opts: { production?: boolean; logger?: bo
        LEFT JOIN memberships m ON m.org_id = s.active_org_id AND m.user_id = s.user_id
        WHERE s.token_hash = $1 AND s.expires_at > now()`, [tokenHash]);
     if (!rows[0]) throw new HttpError(401, 'Session expired');
-    req.auth = { userId: rows[0].user_id, orgId: rows[0].org_id, role: rows[0].role, tokenHash };
+    req.auth = { userId: rows[0].user_id, orgId: rows[0].org_id, role: rows[0].role, tokenHash, businessIds: '*' };
+    if (rows[0].role === 'client') {
+      req.auth.businessIds = await withTenant(db, rows[0].org_id, async (tx) =>
+        (await tx.query('SELECT business_id FROM member_businesses WHERE user_id = $1', [rows[0].user_id])).rows.map((r) => r.business_id));
+    }
   };
 
   const requirePerm = (perm: Permission) => async (req: FastifyRequest) => {
@@ -79,7 +88,7 @@ export async function buildApp(db: Db, opts: { production?: boolean; logger?: bo
     if (!can(req.auth.role, perm)) throw new HttpError(403, 'You do not have permission for this action');
   };
 
-  const tenant = <T>(req: FastifyRequest, fn: Parameters<typeof withTenant<T>>[2]) => withTenant(db, req.auth.orgId!, fn);
+  const tenant = <T>(req: FastifyRequest, fn: Parameters<typeof withTenant<T>>[2]) => withTenant(db, req.auth.orgId!, fn, req.auth.businessIds);
   const authLimit = { rateLimit: { max: 10, timeWindow: '1 minute' } };
 
   // ---------- health ----------
@@ -238,12 +247,14 @@ export async function buildApp(db: Db, opts: { production?: boolean; logger?: bo
     ai: { configured: !!process.env.ANTHROPIC_API_KEY, detail: 'AI features arrive in Stages 4, 7 and 10' },
   }));
 
+  await businessRoutes(app, { db, requirePerm, tenant });
+
   app.all('/api/*', async () => { throw new HttpError(404, 'Not found'); });
 
   // ---------- web app (production build) ----------
   const dist = join(import.meta.dirname, '..', 'web', 'dist');
   if (existsSync(dist)) {
-    await app.register(fastifyStatic, { root: dist, wildcard: false });
+    await app.register(fastifyStatic, { root: dist });
     app.setNotFoundHandler((_req, reply) => reply.sendFile('index.html'));
   }
 

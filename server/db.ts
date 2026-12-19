@@ -9,12 +9,16 @@ export function createPool(connectionString: string): Db {
   return new pg.Pool({ connectionString, max: 10 });
 }
 
-/** Runs fn in a transaction scoped to one workspace: RLS only shows rows of orgId. */
-export async function withTenant<T>(db: Db, orgId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
+/**
+ * Runs fn in a transaction scoped to one workspace: RLS only shows rows of orgId,
+ * and of business-owned tables only the businesses in `businessIds` ('*' = all; used for client users).
+ */
+export async function withTenant<T>(db: Db, orgId: string, fn: (tx: Tx) => Promise<T>, businessIds: string[] | '*' = '*'): Promise<T> {
   const tx = await db.connect();
   try {
     await tx.query('BEGIN');
-    await tx.query("SELECT set_config('app.org_id', $1, true)", [orgId]);
+    await tx.query("SELECT set_config('app.org_id', $1, true), set_config('app.business_ids', $2, true)",
+      [orgId, businessIds === '*' ? '*' : businessIds.join(',')]);
     const result = await fn(tx);
     await tx.query('COMMIT');
     return result;

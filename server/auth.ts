@@ -23,13 +23,17 @@ export const DUMMY_HASH = await hashPassword(randomBytes(12).toString('hex'));
 export const newSessionToken = () => randomBytes(32).toString('base64url');
 export const hashToken = (token: string) => createHash('sha256').update(token).digest();
 
-export type Role = 'owner' | 'admin' | 'editor' | 'viewer';
-export const ROLE_RANK: Record<Role, number> = { viewer: 0, editor: 1, admin: 2, owner: 3 };
+// client = an external business owner: read-only, and only for the businesses granted to them.
+export type Role = 'owner' | 'admin' | 'editor' | 'viewer' | 'client';
+export const ROLE_RANK: Record<Role, number> = { client: 0, viewer: 1, editor: 2, admin: 3, owner: 4 };
 
 // Single source of truth for authorization; the server checks these, the UI only mirrors them.
 // Later stages add their permissions here (e.g. 'campaigns:approve' for admin+).
 const PERMISSIONS = {
+  'business:read': 'client',
   'workspace:read': 'viewer',
+  'business:write': 'editor',
+  'business:archive': 'admin',
   'audit:read': 'admin',
   'members:manage': 'admin',
   'workspace:update': 'admin',
