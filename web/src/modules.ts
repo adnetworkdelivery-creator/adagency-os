@@ -8,7 +8,7 @@ export const MODULES: Module[] = [
   { path: '/businesses', label: 'Businesses & Clients', group: 'Clients', stage: 2, ready: true, icon: '▣', summary: 'Each business with its own logo, colours, fonts, information, products, preferences and connected ad accounts — strictly separated.' },
   { path: '/products', label: 'Products & Services', group: 'Clients', stage: 2, ready: true, icon: '◫', summary: 'Product catalogue with prices, offers and photos, reused by every creative and campaign.' },
 
-  { path: '/studio/design', label: 'Graphic Design Studio', group: 'Creative Studio', stage: 3, icon: '◩', summary: 'Layer-based poster and ad editor with brand-aware AI layouts, editable text, price tags and high-resolution export.' },
+  { path: '/studio/design', label: 'Graphic Design Studio', group: 'Creative Studio', stage: 3, ready: true, icon: '◩', summary: 'Layer-based poster and ad editor with brand-aware AI layouts, editable text, price tags and high-resolution export.' },
   { path: '/studio/video', label: 'Video Studio', group: 'Creative Studio', stage: 6, icon: '▶', summary: 'Multi-track timeline editor and AI automatic editing that turns raw clips into finished ad videos (FFmpeg rendering).' },
   { path: '/assets', label: 'Asset Library', group: 'Creative Studio', stage: 5, icon: '▤', summary: 'Uploaded photos, clips, logos, music and every exported creative, per business.' },
 

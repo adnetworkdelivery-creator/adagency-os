@@ -49,3 +49,7 @@ export function useGoogleFont(family?: string) {
     document.head.appendChild(link);
   }, [family]);
 }
+
+/** Google Fonts offered in font pickers (any Google Font name can also be typed). */
+export const FONTS = ['Inter', 'Montserrat', 'Poppins', 'Roboto', 'Open Sans', 'Lato', 'Oswald', 'Playfair Display', 'Bebas Neue', 'Raleway', 'Nunito',
+  'DM Sans', 'Archivo Black', 'Anton', 'Barlow Condensed', 'Rubik', 'Work Sans', 'Manrope', 'Space Grotesk', 'Lora', 'Merriweather', 'Pacifico', 'Lobster', 'Righteous'];

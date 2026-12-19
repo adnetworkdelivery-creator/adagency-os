@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { NavLink, Route, Routes, Link, useNavigate } from 'react-router-dom';
+import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { NavLink, Route, Routes, Link, useNavigate, useLocation } from 'react-router-dom';
 import { api, ApiError, type Me, type Role } from './api.ts';
 import { MODULES, type Module } from './modules.ts';
 import { Page, Forbidden, useLoad, useActiveBusiness } from './ui.tsx';
 import { BusinessList, BusinessDetail, ActiveProducts } from './Businesses.tsx';
+// The design studio (Konva) loads only when opened.
+const DesignStudio = lazy(() => import('./design/Studio.tsx').then((m) => ({ default: m.DesignStudio })));
+const DesignEditor = lazy(() => import('./design/Editor.tsx').then((m) => ({ default: m.DesignEditor })));
 import type { Business } from './api.ts';
 
 export function App() {
@@ -62,6 +65,7 @@ function AuthPage({ onDone }: { onDone: () => void }) {
 // ---------------------------------------------------------------- shell
 function Shell({ me, refresh }: { me: Me; refresh: () => void }) {
   const can = (p: string) => me.permissions.includes(p);
+  const { pathname } = useLocation();
   // Client members only get the pages that concern their own businesses.
   const modules = me.activeWorkspace?.role === 'client' ? MODULES.filter((m) => CLIENT_PATHS.includes(m.path)) : MODULES;
   const groups = [...new Set(modules.map((m) => m.group))];
@@ -86,9 +90,9 @@ function Shell({ me, refresh }: { me: Me; refresh: () => void }) {
       </aside>
       <div className="main">
         <TopBar me={me} refresh={refresh} />
-        <main className="content">
+        <main className={`content ${/^\/studio\/design\/./.test(pathname) ? 'wide' : ''}`}>
           {!me.activeWorkspace ? <NoWorkspace refresh={refresh} /> : (
-            <Routes>
+            <Suspense fallback={<div className="muted">Loading…</div>}><Routes>
               <Route path="/" element={<Dashboard me={me} />} />
               <Route path="/activity" element={can('audit:read') ? <Activity /> : <Forbidden />} />
               <Route path="/integrations" element={can('workspace:read') ? <Integrations /> : <Forbidden />} />
@@ -96,9 +100,11 @@ function Shell({ me, refresh }: { me: Me; refresh: () => void }) {
               <Route path="/businesses" element={<BusinessList me={me} />} />
               <Route path="/businesses/:id/:tab?" element={<BusinessDetail me={me} />} />
               <Route path="/products" element={<ActiveProducts me={me} />} />
+              <Route path="/studio/design" element={<DesignStudio me={me} />} />
+              <Route path="/studio/design/:id" element={<DesignEditor me={me} />} />
               {MODULES.filter((m) => !m.ready).map((m) => <Route key={m.path} path={m.path} element={<Planned m={m} />} />)}
               <Route path="*" element={<Page title="Not found"><p className="muted">This page does not exist.</p></Page>} />
-            </Routes>
+            </Routes></Suspense>
           )}
         </main>
       </div>
@@ -138,7 +144,7 @@ function TopBar({ me, refresh }: { me: Me; refresh: () => void }) {
   );
 }
 
-const CLIENT_PATHS = ['/', '/businesses', '/products'];
+const CLIENT_PATHS = ['/', '/businesses', '/products', '/studio/design'];
 
 /** The business everything else works on; remembered per workspace. */
 function BusinessSwitch({ orgId }: { orgId: string }) {

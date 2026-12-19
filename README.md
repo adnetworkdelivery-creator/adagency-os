@@ -31,7 +31,7 @@ CREATE DATABASE adagency OWNER adagency;
 | Web | React + Vite + React Router | Needed for the layer editor and video timeline later |
 | Auth | scrypt passwords, opaque session tokens (only SHA-256 stored), httpOnly SameSite cookie | No third-party auth cost |
 | Jobs (Stage 5+) | Postgres job table + worker process running FFmpeg | No Redis needed until volume requires it |
-| Graphics (Stage 3+) | Layer JSON document rendered by a canvas editor in the browser, server-side export | Designs stay editable |
+| Graphics (Stage 3+) | Layer JSON document rendered and exported by a Konva canvas editor in the browser | Designs stay editable |
 
 **Tenancy.** A *workspace* is your agency. Businesses/clients (Stage 2) live inside a workspace. Every tenant table carries `org_id` and is protected by Postgres Row-Level Security; queries run through `withTenant()`, which sets `app.org_id` for the transaction. A query that forgets its filter still sees nothing from other workspaces.
 

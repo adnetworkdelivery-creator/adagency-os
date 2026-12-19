@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 import multipart from '@fastify/multipart';
 import { type Db, withTenant, audit } from './db.ts';
 import { businessRoutes } from './businesses.ts';
+import { designRoutes } from './designs.ts';
 import { HttpError } from './http.ts';
 import { MAX_UPLOAD_BYTES } from './storage.ts';
 import { hashPassword, verifyPassword, DUMMY_HASH, newSessionToken, hashToken, can, permissionsFor, ROLE_RANK, type Role, type Permission } from './auth.ts';
@@ -248,6 +249,7 @@ export async function buildApp(db: Db, opts: { production?: boolean; logger?: bo
   }));
 
   await businessRoutes(app, { db, requirePerm, tenant });
+  await designRoutes(app, { db, requirePerm, tenant });
 
   app.all('/api/*', async () => { throw new HttpError(404, 'Not found'); });
 

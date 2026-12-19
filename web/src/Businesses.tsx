@@ -1,10 +1,9 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { api, uploadImage, type AdPreferences, type Brand, type Business, type Me, type Product } from './api.ts';
-import { Page, useLoad, useActiveBusiness, formatMoney, assetUrl, useGoogleFont } from './ui.tsx';
+import { Page, useLoad, useActiveBusiness, formatMoney, assetUrl, useGoogleFont, FONTS } from './ui.tsx';
 
 const CURRENCIES = ['USD', 'EUR', 'GBP', 'ZAR', 'NGN', 'KES', 'GHS', 'AUD', 'CAD', 'INR', 'AED', 'BRL'];
-const FONTS = ['Inter', 'Montserrat', 'Poppins', 'Roboto', 'Open Sans', 'Lato', 'Oswald', 'Playfair Display', 'Bebas Neue', 'Raleway', 'Nunito', 'DM Sans', 'Archivo Black', 'Anton'];
 const OBJECTIVES: [string, string][] = [['', 'Not set'], ['awareness', 'Awareness'], ['traffic', 'Traffic'], ['engagement', 'Engagement'], ['leads', 'Leads'], ['app_promotion', 'App promotion'], ['sales', 'Sales']];
 const PLATFORMS = ['facebook', 'instagram', 'messenger', 'tiktok', 'youtube', 'website'];
 

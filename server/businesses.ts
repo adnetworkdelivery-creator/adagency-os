@@ -4,7 +4,7 @@ import type { Permission } from './auth.ts';
 import { sniffImage, storeFile, readFileStream } from './storage.ts';
 import { HttpError } from './http.ts';
 
-type Ctx = {
+export type Ctx = {
   db: Db;
   requirePerm: (p: Permission) => (req: FastifyRequest) => Promise<void>;
   tenant: <T>(req: FastifyRequest, fn: (tx: Tx) => Promise<T>) => Promise<T>;
