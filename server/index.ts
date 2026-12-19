@@ -1,0 +1,15 @@
+import { createPool, migrate } from './db.ts';
+import { buildApp } from './app.ts';
+
+const url = process.env.DATABASE_URL;
+if (!url) throw new Error('DATABASE_URL is required (see .env.example)');
+const production = process.env.NODE_ENV === 'production';
+
+const db = createPool(url);
+const applied = await migrate(db);
+if (applied.length) console.log('Applied migrations:', applied.join(', '));
+
+const app = await buildApp(db, { production, logger: true });
+await app.listen({ host: process.env.HOST ?? '127.0.0.1', port: Number(process.env.PORT ?? 3000) });
+
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { await app.close(); await db.end(); process.exit(0); });

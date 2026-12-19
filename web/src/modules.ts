@@ -1,0 +1,24 @@
+// The platform map. `stage` = build stage that delivers the module; `ready` modules are live.
+export type Module = { path: string; label: string; group: string; stage: number; ready?: boolean; icon: string; summary: string };
+
+export const MODULES: Module[] = [
+  { path: '/', label: 'Dashboard', group: 'Overview', stage: 1, ready: true, icon: '◧', summary: 'Workspace overview, platform readiness and recent activity.' },
+  { path: '/agent', label: 'AI Agent', group: 'Overview', stage: 10, icon: '✦', summary: 'One instruction in, a full campaign out: strategy, creatives, copy and a Meta campaign prepared for your approval.' },
+
+  { path: '/businesses', label: 'Businesses & Clients', group: 'Clients', stage: 2, icon: '▣', summary: 'Each business with its own logo, colours, fonts, information, products, preferences and connected ad accounts — strictly separated.' },
+  { path: '/products', label: 'Products & Services', group: 'Clients', stage: 2, icon: '◫', summary: 'Product catalogue with prices, offers and photos, reused by every creative and campaign.' },
+
+  { path: '/studio/design', label: 'Graphic Design Studio', group: 'Creative Studio', stage: 3, icon: '◩', summary: 'Layer-based poster and ad editor with brand-aware AI layouts, editable text, price tags and high-resolution export.' },
+  { path: '/studio/video', label: 'Video Studio', group: 'Creative Studio', stage: 6, icon: '▶', summary: 'Multi-track timeline editor and AI automatic editing that turns raw clips into finished ad videos (FFmpeg rendering).' },
+  { path: '/assets', label: 'Asset Library', group: 'Creative Studio', stage: 5, icon: '▤', summary: 'Uploaded photos, clips, logos, music and every exported creative, per business.' },
+
+  { path: '/strategist', label: 'AI Strategist', group: 'Marketing', stage: 10, icon: '◎', summary: 'Creative director, researcher, audience strategist, copywriter and performance analyst working from your data.' },
+  { path: '/meta', label: 'Meta Ads Manager', group: 'Marketing', stage: 11, icon: '◈', summary: 'Real Meta Marketing API connection: ad accounts, Pages, Instagram accounts, campaigns, ad sets and ads.' },
+  { path: '/campaigns', label: 'Campaigns', group: 'Marketing', stage: 12, icon: '▲', summary: 'AI-prepared campaigns with audiences, placements, budgets, copy and creatives, validated before submission.' },
+  { path: '/approvals', label: 'Approvals', group: 'Marketing', stage: 12, icon: '✓', summary: 'Server-enforced approval of every publish, budget, targeting, pause or delete action — only the exact approved change runs.' },
+  { path: '/analytics', label: 'Analytics', group: 'Marketing', stage: 13, icon: '▥', summary: 'Actual spend, reach, CTR, CPC, CPM, conversions and ROAS with AI optimisation and creative-fatigue insights.' },
+
+  { path: '/activity', label: 'Activity Log', group: 'Workspace', stage: 1, ready: true, icon: '☰', summary: 'Audit trail of every significant action in this workspace.' },
+  { path: '/integrations', label: 'Integrations', group: 'Workspace', stage: 1, ready: true, icon: '⇄', summary: 'Status of rendering, AI and Meta connections.' },
+  { path: '/settings', label: 'Settings', group: 'Workspace', stage: 1, ready: true, icon: '⚙', summary: 'Workspace details, members and roles.' },
+];

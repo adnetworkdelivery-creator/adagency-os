@@ -1,0 +1,251 @@
+import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
+import cookie from '@fastify/cookie';
+import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { type Db, withTenant, audit } from './db.ts';
+import { hashPassword, verifyPassword, DUMMY_HASH, newSessionToken, hashToken, can, permissionsFor, ROLE_RANK, type Role, type Permission } from './auth.ts';
+
+const SESSION_DAYS = 14;
+const COOKIE = 'sid';
+
+type Auth = { userId: string; orgId: string | null; role: Role | null; tokenHash: Buffer };
+declare module 'fastify' {
+  interface FastifyRequest { auth: Auth }
+}
+
+export class HttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) { super(message); this.status = status; }
+}
+
+const email = { type: 'string', format: 'email', maxLength: 254 } as const;
+const name = { type: 'string', minLength: 1, maxLength: 120 } as const;
+const password = { type: 'string', minLength: 10, maxLength: 200 } as const;
+const role = { type: 'string', enum: ['owner', 'admin', 'editor', 'viewer'] } as const;
+const uuid = { type: 'string', format: 'uuid' } as const;
+const body = (properties: object, required: string[]) => ({ body: { type: 'object', additionalProperties: false, properties, required } });
+
+export async function buildApp(db: Db, opts: { production?: boolean; logger?: boolean } = {}) {
+  const app = Fastify({ logger: opts.logger ?? false, trustProxy: true, bodyLimit: 1_000_000 });
+  const secureCookie = !!opts.production;
+
+  await app.register(helmet, {
+    contentSecurityPolicy: { directives: { 'img-src': ["'self'", 'data:', 'blob:'], 'media-src': ["'self'", 'blob:'] } },
+  });
+  await app.register(cookie);
+  await app.register(rateLimit, { global: false });
+
+  // CSRF: browsers can only send a cross-site application/json POST after a CORS preflight, which we never allow.
+  app.addHook('onRequest', async (req) => {
+    if (req.method === 'GET' || req.method === 'HEAD' || !req.url.startsWith('/api/')) return;
+    if (!req.headers['content-type']?.startsWith('application/json')) throw new HttpError(415, 'Requests must be JSON');
+  });
+
+  app.setErrorHandler((err: any, req, reply) => {
+    if (err instanceof HttpError) return reply.status(err.status).send({ error: err.message });
+    if (err.validation) return reply.status(400).send({ error: err.message });
+    if (err.statusCode && err.statusCode < 500) return reply.status(err.statusCode).send({ error: err.message });
+    req.log.error(err);
+    return reply.status(500).send({ error: 'Internal server error' });
+  });
+
+  const setSession = async (reply: FastifyReply, userId: string, orgId: string | null) => {
+    const token = newSessionToken();
+    await db.query("INSERT INTO sessions (token_hash, user_id, active_org_id, expires_at) VALUES ($1,$2,$3, now() + $4::interval)",
+      [hashToken(token), userId, orgId, `${SESSION_DAYS} days`]);
+    reply.setCookie(COOKIE, token, { path: '/', httpOnly: true, sameSite: 'lax', secure: secureCookie, maxAge: SESSION_DAYS * 86400 });
+  };
+
+  const requireAuth = async (req: FastifyRequest) => {
+    const token = req.cookies[COOKIE];
+    if (!token) throw new HttpError(401, 'Not signed in');
+    const tokenHash = hashToken(token);
+    const { rows } = await db.query(
+      `SELECT s.user_id, m.org_id, m.role FROM sessions s
+       LEFT JOIN memberships m ON m.org_id = s.active_org_id AND m.user_id = s.user_id
+       WHERE s.token_hash = $1 AND s.expires_at > now()`, [tokenHash]);
+    if (!rows[0]) throw new HttpError(401, 'Session expired');
+    req.auth = { userId: rows[0].user_id, orgId: rows[0].org_id, role: rows[0].role, tokenHash };
+  };
+
+  const requirePerm = (perm: Permission) => async (req: FastifyRequest) => {
+    await requireAuth(req);
+    if (!req.auth.orgId || !req.auth.role) throw new HttpError(403, 'No active workspace');
+    if (!can(req.auth.role, perm)) throw new HttpError(403, 'You do not have permission for this action');
+  };
+
+  const tenant = <T>(req: FastifyRequest, fn: Parameters<typeof withTenant<T>>[2]) => withTenant(db, req.auth.orgId!, fn);
+  const authLimit = { rateLimit: { max: 10, timeWindow: '1 minute' } };
+
+  // ---------- health ----------
+  app.get('/api/health', async () => {
+    await db.query('SELECT 1');
+    return { ok: true };
+  });
+
+  // ---------- auth ----------
+  app.post('/api/auth/register', {
+    config: authLimit,
+    schema: body({ email, name, password, workspaceName: name }, ['email', 'name', 'password', 'workspaceName']),
+  }, async (req, reply) => {
+    const b = req.body as { email: string; name: string; password: string; workspaceName: string };
+    const hash = await hashPassword(b.password);
+    const client = await db.connect();
+    let userId: string, orgId: string;
+    try {
+      await client.query('BEGIN');
+      const u = await client.query('INSERT INTO users (email, name, password_hash) VALUES ($1,$2,$3) ON CONFLICT (email) DO NOTHING RETURNING id',
+        [b.email.toLowerCase(), b.name.trim(), hash]);
+      if (!u.rows[0]) throw new HttpError(409, 'An account with this email already exists');
+      userId = u.rows[0].id;
+      orgId = (await client.query('INSERT INTO organizations (name) VALUES ($1) RETURNING id', [b.workspaceName.trim()])).rows[0].id;
+      await client.query("INSERT INTO memberships (org_id, user_id, role) VALUES ($1,$2,'owner')", [orgId, userId]);
+      await client.query("SELECT set_config('app.org_id', $1, true)", [orgId]);
+      await audit(client, orgId, userId, 'workspace.created', b.workspaceName, {}, req.ip);
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+    await setSession(reply, userId, orgId);
+    return reply.status(201).send({ ok: true });
+  });
+
+  app.post('/api/auth/login', { config: authLimit, schema: body({ email, password: { type: 'string', maxLength: 200 } }, ['email', 'password']) }, async (req, reply) => {
+    const b = req.body as { email: string; password: string };
+    const { rows } = await db.query('SELECT id, password_hash FROM users WHERE email = $1', [b.email.toLowerCase()]);
+    const ok = await verifyPassword(b.password, rows[0]?.password_hash ?? DUMMY_HASH);
+    if (!rows[0] || !ok) throw new HttpError(401, 'Incorrect email or password');
+    const m = await db.query('SELECT org_id FROM memberships WHERE user_id = $1 ORDER BY created_at LIMIT 1', [rows[0].id]);
+    await setSession(reply, rows[0].id, m.rows[0]?.org_id ?? null);
+    return { ok: true };
+  });
+
+  app.post('/api/auth/logout', { preHandler: requireAuth }, async (req, reply) => {
+    await db.query('DELETE FROM sessions WHERE token_hash = $1', [req.auth.tokenHash]);
+    reply.clearCookie(COOKIE, { path: '/' });
+    return { ok: true };
+  });
+
+  app.get('/api/me', { preHandler: requireAuth }, async (req) => {
+    const user = (await db.query('SELECT id, email, name FROM users WHERE id = $1', [req.auth.userId])).rows[0];
+    const workspaces = (await db.query(
+      'SELECT o.id, o.name, m.role FROM memberships m JOIN organizations o ON o.id = m.org_id WHERE m.user_id = $1 ORDER BY o.name', [req.auth.userId])).rows;
+    const active = workspaces.find((w) => w.id === req.auth.orgId) ?? null;
+    return { user, workspaces, activeWorkspace: active, permissions: active ? permissionsFor(active.role) : [] };
+  });
+
+  // ---------- workspaces ----------
+  app.post('/api/workspaces', { preHandler: requireAuth, schema: body({ name }, ['name']) }, async (req) => {
+    const { name: wsName } = req.body as { name: string };
+    const orgId = (await db.query('INSERT INTO organizations (name) VALUES ($1) RETURNING id', [wsName.trim()])).rows[0].id;
+    await db.query("INSERT INTO memberships (org_id, user_id, role) VALUES ($1,$2,'owner')", [orgId, req.auth.userId]);
+    await db.query('UPDATE sessions SET active_org_id = $1 WHERE token_hash = $2', [orgId, req.auth.tokenHash]);
+    await withTenant(db, orgId, (tx) => audit(tx, orgId, req.auth.userId, 'workspace.created', wsName, {}, req.ip));
+    return { id: orgId };
+  });
+
+  app.post('/api/workspaces/switch', { preHandler: requireAuth, schema: body({ orgId: uuid }, ['orgId']) }, async (req) => {
+    const { orgId } = req.body as { orgId: string };
+    const m = await db.query('SELECT 1 FROM memberships WHERE org_id = $1 AND user_id = $2', [orgId, req.auth.userId]);
+    if (!m.rows[0]) throw new HttpError(404, 'Workspace not found');
+    await db.query('UPDATE sessions SET active_org_id = $1 WHERE token_hash = $2', [orgId, req.auth.tokenHash]);
+    return { ok: true };
+  });
+
+  app.patch('/api/workspace', { preHandler: requirePerm('workspace:update'), schema: body({ name }, ['name']) }, async (req) => {
+    const { name: wsName } = req.body as { name: string };
+    await db.query('UPDATE organizations SET name = $1 WHERE id = $2', [wsName.trim(), req.auth.orgId]);
+    await tenant(req, (tx) => audit(tx, req.auth.orgId!, req.auth.userId, 'workspace.renamed', wsName, {}, req.ip));
+    return { ok: true };
+  });
+
+  // ---------- members ----------
+  app.get('/api/workspace/members', { preHandler: requirePerm('workspace:read') }, async (req) => {
+    const { rows } = await db.query(
+      'SELECT u.id, u.email, u.name, m.role, m.created_at FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.org_id = $1 ORDER BY m.created_at', [req.auth.orgId]);
+    return rows;
+  });
+
+  // Admins manage roles below their own; only owners can grant or remove owner/admin.
+  const assertCanManage = (actor: Role, targetRole: Role) => {
+    if (actor !== 'owner' && ROLE_RANK[targetRole] >= ROLE_RANK[actor]) throw new HttpError(403, 'Only an owner can manage this role');
+  };
+  const assertNotLastOwner = async (orgId: string, userId: string) => {
+    const { rows } = await db.query("SELECT user_id FROM memberships WHERE org_id = $1 AND role = 'owner'", [orgId]);
+    if (rows.length === 1 && rows[0].user_id === userId) throw new HttpError(400, 'A workspace must keep at least one owner');
+  };
+  const memberRole = async (orgId: string, userId: string) => {
+    const { rows } = await db.query('SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2', [orgId, userId]);
+    if (!rows[0]) throw new HttpError(404, 'Member not found');
+    return rows[0].role as Role;
+  };
+
+  // shortcut: adds an already-registered user; email invitations for new users need an email provider (later stage).
+  app.post('/api/workspace/members', { preHandler: requirePerm('members:manage'), schema: body({ email, role }, ['email', 'role']) }, async (req) => {
+    const b = req.body as { email: string; role: Role };
+    assertCanManage(req.auth.role!, b.role);
+    const u = await db.query('SELECT id FROM users WHERE email = $1', [b.email.toLowerCase()]);
+    if (!u.rows[0]) throw new HttpError(404, 'No registered user with this email. Ask them to create an account first.');
+    const ins = await db.query('INSERT INTO memberships (org_id, user_id, role) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING user_id', [req.auth.orgId, u.rows[0].id, b.role]);
+    if (!ins.rows[0]) throw new HttpError(409, 'Already a member');
+    await tenant(req, (tx) => audit(tx, req.auth.orgId!, req.auth.userId, 'member.added', b.email, { role: b.role }, req.ip));
+    return { ok: true };
+  });
+
+  app.patch('/api/workspace/members/:userId', { preHandler: requirePerm('members:manage'), schema: { params: { type: 'object', properties: { userId: uuid } }, ...body({ role }, ['role']) } }, async (req) => {
+    const { userId } = req.params as { userId: string };
+    const { role: newRole } = req.body as { role: Role };
+    const current = await memberRole(req.auth.orgId!, userId);
+    assertCanManage(req.auth.role!, current);
+    assertCanManage(req.auth.role!, newRole);
+    if (current === 'owner' && newRole !== 'owner') await assertNotLastOwner(req.auth.orgId!, userId);
+    await db.query('UPDATE memberships SET role = $1 WHERE org_id = $2 AND user_id = $3', [newRole, req.auth.orgId, userId]);
+    await tenant(req, (tx) => audit(tx, req.auth.orgId!, req.auth.userId, 'member.role_changed', userId, { from: current, to: newRole }, req.ip));
+    return { ok: true };
+  });
+
+  app.delete('/api/workspace/members/:userId', { preHandler: requirePerm('members:manage'), schema: { params: { type: 'object', properties: { userId: uuid } } } }, async (req) => {
+    const { userId } = req.params as { userId: string };
+    const current = await memberRole(req.auth.orgId!, userId);
+    assertCanManage(req.auth.role!, current);
+    if (current === 'owner') await assertNotLastOwner(req.auth.orgId!, userId);
+    await db.query('DELETE FROM memberships WHERE org_id = $1 AND user_id = $2', [req.auth.orgId, userId]);
+    await db.query('UPDATE sessions SET active_org_id = NULL WHERE user_id = $1 AND active_org_id = $2', [userId, req.auth.orgId]);
+    await tenant(req, (tx) => audit(tx, req.auth.orgId!, req.auth.userId, 'member.removed', userId, { role: current }, req.ip));
+    return { ok: true };
+  });
+
+  // ---------- audit log ----------
+  app.get('/api/audit', { preHandler: requirePerm('audit:read') }, async (req) => {
+    return tenant(req, async (tx) => (await tx.query(
+      `SELECT a.id, a.action, a.target, a.meta, a.created_at, u.name AS user_name
+       FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id ORDER BY a.id DESC LIMIT 100`)).rows);
+  });
+
+  // ---------- integrations status (truthful: nothing is reported connected unless verified) ----------
+  const ffmpegVersion = promisify(execFile)('ffmpeg', ['-version']).then((r) => r.stdout.split('\n')[0], () => null);
+  app.get('/api/integrations', { preHandler: requirePerm('workspace:read') }, async () => ({
+    ffmpeg: { available: !!(await ffmpegVersion), detail: await ffmpegVersion },
+    meta: { connected: false, detail: 'Meta Marketing API connection arrives in Stage 11' },
+    ai: { configured: !!process.env.ANTHROPIC_API_KEY, detail: 'AI features arrive in Stages 4, 7 and 10' },
+  }));
+
+  app.all('/api/*', async () => { throw new HttpError(404, 'Not found'); });
+
+  // ---------- web app (production build) ----------
+  const dist = join(import.meta.dirname, '..', 'web', 'dist');
+  if (existsSync(dist)) {
+    await app.register(fastifyStatic, { root: dist, wildcard: false });
+    app.setNotFoundHandler((_req, reply) => reply.sendFile('index.html'));
+  }
+
+  return app;
+}
