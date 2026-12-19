@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, writeFile, access } from 'node:fs/promises';
+import { mkdir, writeFile, access, readFile } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { join, dirname } from 'node:path';
 
@@ -26,3 +26,4 @@ export async function storeFile(orgId: string, buf: Buffer, ext: string) {
 }
 
 export const readFileStream = (key: string) => createReadStream(join(root(), key));
+export const readFileBuffer = (key: string) => readFile(join(root(), key));

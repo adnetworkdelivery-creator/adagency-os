@@ -51,8 +51,29 @@ Verified: 19/19 API tests; typecheck; build (editor loads lazily, main bundle 29
 
 Limits: snapping only to the canvas (not other objects); no background removal or AI images (Stage 4); images stored on local disk; custom font files not uploadable yet (Google Fonts only); export is browser-side (server-side rendering comes with batch exports in Stage 9).
 
-## Next: Stage 4 — AI graphics
-To be planned at approval: AI copy and layout suggestions via the Anthropic API (optional, pay per use), background removal (local open-source model preferred), optional AI image generation with costs stated first.
+## Stage 4 — AI graphics & creative variations ✅ (2026-12-19)
+Built:
+- **Variations panel** in "+ New design": pick a product, optional instruction, 2–6 variations, then
+  - *Quick variations · free*: deterministic brand-based plans (no AI, no cost), or
+  - *Generate with AI*: an AI art director (`server/creative.ts`, Anthropic API, server-side only) reads the business profile, brand, product data **and the product photo**, and returns concepts (layout, background style, headline, offer line, CTA, colours, price badge, rationale). Output uses a strict JSON schema and is then clamped on the server: brand colours only, known layouts/badges, length limits; it may not invent prices or claims.
+  - Every concept renders as a fully editable layered design (never a flat image); "Save all" stores them as designs.
+- 2 new layouts (Spotlight, Minimal) → 6 total; 5 editable background styles (layout, spotlight, rays, circles, diagonal); price badge shape and uppercase follow the concept; portrait layouts reposition the product to avoid overlaps.
+- **Background removal**, local and free: ISNet ONNX model (Apache-2.0) via onnxruntime-node + sharp, ~1.3 s per image on CPU. `POST /api/assets/:id/cutout` stores a trimmed transparent PNG as a new asset (one per source, reused afterwards). Offered in the variations panel and as "Remove background" on any image layer in the editor.
+- Cost control: identical briefs are served from a 30-day cache at no charge ("Regenerate" forces a new call); every AI call (including failures) is logged in `ai_requests` (migration 004, RLS) with tokens and estimated cost; Integrations shows this month's estimated AI spend; rate limits 10/min (AI) and 20/min (cut-outs); both actions are audited.
+- AI is optional: without `ANTHROPIC_API_KEY` the AI button is disabled, everything else works.
+- Fix: nullable API fields (`price`, `compareAtPrice`, ids) were coerced from `null` to `0`/`""` by the validator, so a product with a price but no original price was rejected. Schemas now list `null` first; regression test added.
+
+Verified: 25/25 API tests (incl. a real cut-out with the model, cache hit / fresh bypass, cost logging, refusal and bad output → 502 but still logged, cross-business and role checks); typecheck; build; browser runs of quick variations with cut-out, AI concepts (scripted fake provider), cache hit, save all, editor background removal + autosave, Integrations spend line; all 6 layouts checked in square, portrait, story and landscape.
+
+Limits:
+- **The live Anthropic API has not been called yet** (no key in this environment). The integration is tested end-to-end with a scripted fake provider; first real run needs `ANTHROPIC_API_KEY`.
+- No AI image generation: backgrounds are procedural and editable. A paid image model can be added later, costed first.
+- Background removal runs in the API process (fine for one user at a time; moves to the job queue in Stage 5). Fine hair/transparent objects may need manual touch-up.
+- AI spend shown is our estimate from token counts; the Anthropic invoice is authoritative.
+- Minor: on the dark diagonal background the kicker text in the brand's primary colour can have low contrast.
+
+## Next: Stage 5 — Media upload & processing jobs
+To be planned at approval: large video/audio uploads (resumable), FFmpeg probing, thumbnails and waveforms, a background job queue (Postgres-based, no paid service), media library per business.
 
 ## Outstanding stages
-4 AI graphics · 5 Media upload & jobs · 6 Timeline editor · 7 AI video editing · 8 Voice/music/subtitles · 9 Format export · 10 AI strategist & agent · 11 Meta API · 12 Campaign manager & approvals · 13 Analytics · 14 Hardening & deploy
+5 Media upload & jobs · 6 Timeline editor · 7 AI video editing · 8 Voice/music/subtitles · 9 Format export · 10 AI strategist & agent · 11 Meta API · 12 Campaign manager & approvals · 13 Analytics · 14 Hardening & deploy

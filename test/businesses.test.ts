@@ -72,6 +72,10 @@ test('products: create, validate prices, update, delete', async () => {
   assert.equal(r.status, 201, JSON.stringify(r.body));
   assert.equal(r.body.price, '7999.99');
   assert.equal((await call('POST', `/api/businesses/${easyBuy.id}/products`, editor, { name: 'x', price: 100, compareAtPrice: 50 })).status, 400);
+  // null must stay null (not coerced to 0), as the product form sends it
+  const plain = await call('POST', `/api/businesses/${easyBuy.id}/products`, editor, { name: 'Plain price', price: 100, compareAtPrice: null, imageAssetId: null });
+  assert.equal(plain.status, 201); assert.equal(plain.body.compareAtPrice, null);
+  assert.equal((await call('DELETE', `/api/products/${plain.body.id}`, editor)).status, 200);
   assert.equal((await call('POST', `/api/businesses/${easyBuy.id}/products`, editor, { name: 'x', price: -1 })).status, 400);
   assert.equal((await call('PATCH', `/api/products/${r.body.id}`, editor, { compareAtPrice: 10 })).status, 400); // below existing price
   assert.equal((await call('PATCH', `/api/products/${r.body.id}`, editor, { price: 7499 })).body.price, '7499.00');

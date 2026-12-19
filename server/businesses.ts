@@ -12,8 +12,9 @@ export type Ctx = {
 
 const str = (maxLength: number) => ({ type: 'string', maxLength }) as const;
 const uuid = { type: 'string', format: 'uuid' } as const;
-const nullableUuid = { anyOf: [uuid, { type: 'null' }] } as const;
-const money = { anyOf: [{ type: 'number', minimum: 0, maximum: 9_999_999_999 }, { type: 'null' }] } as const;
+const nullableUuid = { anyOf: [{ type: 'null' }, uuid] } as const;
+// null first: Fastify's Ajv coerces types, so null would otherwise become 0
+const money = { anyOf: [{ type: 'null' }, { type: 'number', minimum: 0, maximum: 9_999_999_999 }] } as const;
 const idParams = { params: { type: 'object', properties: { id: uuid }, required: ['id'] } } as const;
 
 const brand = {

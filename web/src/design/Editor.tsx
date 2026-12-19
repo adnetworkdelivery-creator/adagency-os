@@ -362,7 +362,7 @@ function EditorInner({ me, design }: { me: Me; design: Design }) {
 
         <aside className="panel right">
           {!editable ? <p className="muted">You can view and export this design. Editing requires the editor role.</p>
-            : one ? <LayerProps l={one} patch={(p, key) => patch([one.id], p, key)} brandColors={brandColors} textRef={textRef} />
+            : one ? <LayerProps l={one} patch={(p, key) => patch([one.id], p, key)} brandColors={brandColors} textRef={textRef} onAssetAdded={assets.reload} />
             : sel.length > 1 ? <Section title={`${sel.length} layers selected`}><p className="muted small">Shift-click to add or remove layers. Drag the box to move them together.</p></Section>
             : <CanvasProps doc={doc} update={update} size={size} setSize={setSize} brandColors={brandColors} assets={assets.data ?? []} />}
           {editable && sel.length > 0 && <>
@@ -414,7 +414,16 @@ function ColorField({ label, value, onChange, brandColors }: { label: string; va
   );
 }
 
-function LayerProps({ l, patch, brandColors, textRef }: { l: Layer; patch: (p: Partial<Layer>, key?: string) => void; brandColors: string[]; textRef: React.RefObject<HTMLTextAreaElement | null> }) {
+function LayerProps({ l, patch, brandColors, textRef, onAssetAdded }: { l: Layer; patch: (p: Partial<Layer>, key?: string) => void; brandColors: string[]; textRef: React.RefObject<HTMLTextAreaElement | null>; onAssetAdded: () => void }) {
+  const [cutting, setCutting] = useState('');
+  const removeBg = async () => {
+    setCutting('Removing background…');
+    try {
+      const a = await api<Asset>('POST', `/assets/${l.assetId}/cutout`);
+      if (a.id !== l.assetId) patch({ assetId: a.id, fit: 'contain' });
+      onAssetAdded(); setCutting('');
+    } catch (e) { setCutting((e as Error).message); }
+  };
   const k = (field: string) => `${l.id}:${field}`;
   const set = (field: keyof Layer) => (v: any) => patch({ [field]: v }, k(field));
   return <>
@@ -452,6 +461,8 @@ function LayerProps({ l, patch, brandColors, textRef }: { l: Layer; patch: (p: P
         {(['cover', 'contain'] as const).map((f) => <button key={f} className={`btn ${(l.fit ?? 'cover') === f ? 'on' : ''}`} onClick={() => patch({ fit: f })}>{f === 'cover' ? 'Fill & crop' : 'Fit whole image'}</button>)}
         <button className={`btn ${l.flipX ? 'on' : ''}`} onClick={() => patch({ flipX: !l.flipX })}>Flip</button>
       </div>
+      <button className="btn block" disabled={!!cutting && cutting.endsWith('…')} onClick={removeBg}>Remove background</button>
+      {cutting && <small className="muted" role="status">{cutting}</small>}
       {(l.fit ?? 'cover') === 'cover' && <>
         <Slider label="Crop zoom" value={l.cropZoom ?? 1} min={1} max={5} step={0.05} onChange={set('cropZoom')} />
         <Slider label="Crop position ←→" value={l.cropX ?? 0.5} min={0} max={1} step={0.01} onChange={set('cropX')} />

@@ -10,6 +10,8 @@ import { promisify } from 'node:util';
 import multipart from '@fastify/multipart';
 import { type Db, withTenant, audit } from './db.ts';
 import { businessRoutes } from './businesses.ts';
+import { creativeRoutes, anthropicCall, AI_MODEL, type AiCall } from './creative.ts';
+import { cutoutAvailable } from './cutout.ts';
 import { designRoutes } from './designs.ts';
 import { HttpError } from './http.ts';
 import { MAX_UPLOAD_BYTES } from './storage.ts';
@@ -31,7 +33,7 @@ const role = { type: 'string', enum: ['owner', 'admin', 'editor', 'viewer', 'cli
 const uuid = { type: 'string', format: 'uuid' } as const;
 const body = (properties: object, required: string[]) => ({ body: { type: 'object', additionalProperties: false, properties, required } });
 
-export async function buildApp(db: Db, opts: { production?: boolean; logger?: boolean } = {}) {
+export async function buildApp(db: Db, opts: { production?: boolean; logger?: boolean; ai?: AiCall | null } = {}) {
   const app = Fastify({ logger: opts.logger ?? false, trustProxy: true, bodyLimit: 1_000_000, ajv: { customOptions: { removeAdditional: false } } });
   const secureCookie = !!opts.production;
 
@@ -240,16 +242,21 @@ export async function buildApp(db: Db, opts: { production?: boolean; logger?: bo
        FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id ORDER BY a.id DESC LIMIT 100`)).rows);
   });
 
+  const ai = opts.ai === undefined ? anthropicCall() : opts.ai;
   // ---------- integrations status (truthful: nothing is reported connected unless verified) ----------
   const ffmpegVersion = promisify(execFile)('ffmpeg', ['-version']).then((r) => r.stdout.split('\n')[0], () => null);
-  app.get('/api/integrations', { preHandler: requirePerm('workspace:read') }, async () => ({
+  app.get('/api/integrations', { preHandler: requirePerm('workspace:read') }, async (req) => ({
     ffmpeg: { available: !!(await ffmpegVersion), detail: await ffmpegVersion },
     meta: { connected: false, detail: 'Meta Marketing API connection arrives in Stage 11' },
-    ai: { configured: !!process.env.ANTHROPIC_API_KEY, detail: 'AI features arrive in Stages 4, 7 and 10' },
+    ai: { configured: !!ai, model: AI_MODEL },
+    cutout: { available: cutoutAvailable() },
+    // AI spend this calendar month, from our own request log (the provider's invoice is authoritative).
+    aiMonthUsd: Number((await tenant(req, async (tx) => (await tx.query("SELECT coalesce(sum(cost_usd), 0) AS s FROM ai_requests WHERE created_at >= date_trunc('month', now())")).rows[0].s))),
   }));
 
   await businessRoutes(app, { db, requirePerm, tenant });
   await designRoutes(app, { db, requirePerm, tenant });
+  await creativeRoutes(app, { db, requirePerm, tenant, ai });
 
   app.all('/api/*', async () => { throw new HttpError(404, 'Not found'); });
 

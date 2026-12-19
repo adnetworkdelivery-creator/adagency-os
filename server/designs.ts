@@ -29,7 +29,7 @@ const layer = {
     brightness: num(-1, 1), contrast: num(-100, 100), saturation: num(-2, 10), flipX: { type: 'boolean' },
     // shape / badge
     shape: { type: 'string', enum: ['rect', 'ellipse', 'triangle', 'star', 'line', 'circle', 'burst', 'rounded', 'ribbon'] },
-    fill2: color, gradientAngle: num(0, 360),
+    fill2: color, gradientAngle: num(0, 360), points: { type: 'integer', minimum: 3, maximum: 60 }, innerRatio: num(0.01, 1),
     // icon
     icon: { type: 'string', enum: ICONS }, filled: { type: 'boolean' },
     // badge (price tag / promo label)
@@ -42,7 +42,7 @@ export const documentSchema = {
   properties: {
     background: {
       type: 'object', additionalProperties: false, required: ['type', 'color'],
-      properties: { type: { type: 'string', enum: ['solid', 'linear', 'radial'] }, color, color2: color, angle: num(0, 360), assetId: { anyOf: [uuid, { type: 'null' }] }, overlay: num(0, 1) },
+      properties: { type: { type: 'string', enum: ['solid', 'linear', 'radial'] }, color, color2: color, angle: num(0, 360), assetId: { anyOf: [{ type: 'null' }, uuid] }, overlay: num(0, 1) },
     },
     layers: { type: 'array', maxItems: 300, items: layer },
   },
@@ -52,7 +52,7 @@ const designBody = (required: string[]) => ({
   type: 'object', additionalProperties: false, required,
   properties: {
     name: { type: 'string', minLength: 1, maxLength: 120 }, width: { type: 'integer', minimum: 100, maximum: 8000 }, height: { type: 'integer', minimum: 100, maximum: 8000 },
-    document: documentSchema, productId: { anyOf: [uuid, { type: 'null' }] }, version: { type: 'integer', minimum: 1 },
+    document: documentSchema, productId: { anyOf: [{ type: 'null' }, uuid] }, version: { type: 'integer', minimum: 1 },
     thumbnail: { type: 'string', maxLength: 400_000, pattern: '^data:image/jpeg;base64,[A-Za-z0-9+/=]+$' },
   },
 });

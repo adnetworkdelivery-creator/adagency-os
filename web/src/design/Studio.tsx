@@ -1,10 +1,15 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api, type Business, type Me, type Product } from '../api.ts';
+import { api, type Business, type Concept, type Me, type Product } from '../api.ts';
 import { Page, useLoad, useActiveBusiness } from '../ui.tsx';
-import { type Design, FORMATS } from './types.ts';
-import { LAYOUTS, blankDoc } from './layouts.ts';
+import { type Design, type Doc, FORMATS } from './types.ts';
+import { LAYOUTS, blankDoc, buildConcept, quickConcepts } from './layouts.ts';
 import { LayoutCard } from './Editor.tsx';
+import { DesignPreview } from './render.tsx';
+
+type Integrations = { ai: { configured: boolean; model: string }; cutout: { available: boolean } };
+type ConceptResult = { concepts: Concept[]; cached: boolean; costUsd: number; model: string };
+const QUICK = 'Brand layout variation (no AI).';
 
 /** Graphic Design Studio: the designs of the business selected in the top bar. */
 export function DesignStudio({ me }: { me: Me }) {
@@ -23,7 +28,7 @@ export function DesignStudio({ me }: { me: Me }) {
   return (
     <Page title="Graphic Design Studio" subtitle={`${b.name} · posters, ads and banners. Every design stays fully editable.`}
       actions={canWrite && !creating && <button className="btn primary" onClick={() => setCreating(true)}>+ New design</button>}>
-      {creating && <NewDesign business={b} onCancel={() => setCreating(false)} />}
+      {creating && <NewDesign business={b} onCancel={() => setCreating(false)} onSaved={() => { setCreating(false); designs.reload(); }} />}
       {designs.data?.length === 0 && !creating && <div className="card empty">No designs yet for {b.name}. {canWrite && 'Click “New design” and pick a product, a format and a layout.'}</div>}
       <div className="design-grid">
         {designs.data?.map((d) => (
@@ -44,24 +49,28 @@ export function DesignStudio({ me }: { me: Me }) {
   );
 }
 
-function NewDesign({ business, onCancel }: { business: Business; onCancel: () => void }) {
+function NewDesign({ business, onCancel, onSaved }: { business: Business; onCancel: () => void; onSaved: () => void }) {
   const products = useLoad<Product[]>(`/businesses/${business.id}/products`).data?.filter((p) => p.active) ?? [];
   const [formatId, setFormatId] = useState<string>('square');
   const [pid, setPid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<'layouts' | 'variations'>('variations');
   const nav = useNavigate();
   const f = FORMATS.find((x) => x.id === formatId)!;
   const productId = pid ?? products[0]?.id ?? '';
   const product = products.find((p) => p.id === productId) ?? null;
 
-  const create = async (doc: Design['document'], layout: string) => {
+  const save = (doc: Doc, label: string) => api<Design>('POST', `/businesses/${business.id}/designs`, {
+    name: `${product?.name ?? business.name} · ${label}`.slice(0, 120), width: f.width, height: f.height, document: doc, productId: product?.id ?? null,
+  });
+  const create = async (doc: Doc, label: string) => {
     setBusy(true);
-    try {
-      const d = await api<Design>('POST', `/businesses/${business.id}/designs`, {
-        name: `${product?.name ?? business.name} · ${layout}`.slice(0, 120), width: f.width, height: f.height, document: doc, productId: product?.id ?? null,
-      });
-      nav(`/studio/design/${d.id}`);
-    } catch (e) { alert((e as Error).message); setBusy(false); }
+    try { nav(`/studio/design/${(await save(doc, label)).id}`); } catch (e) { alert((e as Error).message); setBusy(false); }
+  };
+  const saveAll = async (items: { doc: Doc; label: string }[]) => {
+    setBusy(true);
+    try { for (const it of items) await save(it.doc, it.label); onSaved(); } catch (e) { alert((e as Error).message); }
+    setBusy(false);
   };
 
   return (
@@ -71,11 +80,94 @@ function NewDesign({ business, onCancel }: { business: Business; onCancel: () =>
         <label>Product<select value={productId} onChange={(e) => setPid(e.target.value)}><option value="">No product</option>{products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <button className="btn ghost push" onClick={onCancel}>Cancel</button>
       </div>
+      <div className="tabs small">
+        <button className={`tab ${mode === 'variations' ? 'active' : ''}`} onClick={() => setMode('variations')}>Create variations</button>
+        <button className={`tab ${mode === 'layouts' ? 'active' : ''}`} onClick={() => setMode('layouts')}>Pick a layout</button>
+      </div>
+      {mode === 'variations'
+        ? <Variations key={`${productId}-${formatId}`} business={business} product={product} W={f.width} H={f.height} busy={busy} onOpen={create} onSaveAll={saveAll} />
+        : <>
       <p className="muted small">Layouts use {business.name}'s colours, fonts, logo and the product's photo, price and offer. Pick one to open it in the editor.</p>
       <fieldset disabled={busy} className="plain layout-grid">
         {LAYOUTS.map((l) => <LayoutCard key={`${l.id}-${formatId}-${productId}`} label={l.label} doc={l.build({ width: f.width, height: f.height, business, product })} W={f.width} H={f.height} size={200} onClick={() => create(l.build({ width: f.width, height: f.height, business, product }), l.label)} />)}
         <button className="layout-card" onClick={() => create(blankDoc(business), 'Blank')}><div className="layout-thumb blank" style={{ width: 200, height: 200 }}>Blank canvas</div><span>Blank</span></button>
-      </fieldset>
+      </fieldset></>}
+    </div>
+  );
+}
+
+/** Generates several finished concepts at once: with the AI art director (paid, optional) or locally (free). */
+function Variations({ business, product, W, H, busy, onOpen, onSaveAll }: {
+  business: Business; product: Product | null; W: number; H: number; busy: boolean;
+  onOpen: (doc: Doc, label: string) => void; onSaveAll: (items: { doc: Doc; label: string }[]) => void;
+}) {
+  const integ = useLoad<Integrations>('/integrations').data;
+  const [instruction, setInstruction] = useState('');
+  const [count, setCount] = useState(4);
+  const [cutout, setCutout] = useState(true);
+  const [cutoutId, setCutoutId] = useState<string | null>(null);
+  const [concepts, setConcepts] = useState<Concept[]>([]);
+  const [note, setNote] = useState('');
+  const [working, setWorking] = useState('');
+  const canCut = !!integ?.cutout.available && !!product?.imageAssetId;
+
+  const photo = async () => {
+    if (!canCut || !cutout || cutoutId) return;
+    setWorking('Removing the photo background…');
+    setCutoutId((await api<{ id: string }>('POST', `/assets/${product!.imageAssetId}/cutout`)).id);
+  };
+  const run = async (ai: boolean, fresh = false) => {
+    setNote('');
+    try {
+      await photo();
+      if (ai) {
+        setWorking('The AI art director is planning concepts…');
+        const r = await api<ConceptResult>('POST', `/businesses/${business.id}/creative/concepts`, { productId: product?.id ?? null, instruction, width: W, height: H, count, fresh });
+        setConcepts(r.concepts);
+        setNote(r.cached ? 'Same brief as before: loaded from the cache, no charge.' : `${r.concepts.length} concepts · AI cost $${r.costUsd.toFixed(3)} (${r.model})`);
+      } else {
+        setConcepts(quickConcepts(business, product, count));
+        setNote('Quick variations from your brand layouts: free, no AI.');
+      }
+    } catch (e) { setNote((e as Error).message); }
+    setWorking('');
+  };
+  const photoId = cutout ? cutoutId : null;
+  const docs = concepts.map((c) => ({ c, doc: buildConcept({ width: W, height: H, business, product, concept: c, productAssetId: photoId }) }));
+  const size = Math.round(240 * Math.min(1, W / H));
+  const aiTitle = integ?.ai.configured ? 'Uses the Anthropic API: about $0.05–0.15 per batch. Repeating the same brief is free (cached).' : 'Set ANTHROPIC_API_KEY on the server to enable';
+
+  return (
+    <div className="variations">
+      <label>What should these ads do? <small className="muted">(used by the AI; optional)</small>
+        <textarea value={instruction} onChange={(e) => setInstruction(e.target.value)} maxLength={600} rows={2}
+          placeholder="e.g. Black Friday post for young families, focus on the big screen and free delivery" /></label>
+      <div className="row wrap">
+        <label className="inline">Variations <select value={count} onChange={(e) => setCount(+e.target.value)}>{[2, 3, 4, 5, 6].map((n) => <option key={n}>{n}</option>)}</select></label>
+        {canCut && <label className="inline"><input type="checkbox" checked={cutout} onChange={(e) => setCutout(e.target.checked)} /> Remove product photo background</label>}
+        <div className="push row">
+          <button className="btn" disabled={!!working || busy} onClick={() => run(false)}>Quick variations · free</button>
+          <button className="btn primary" disabled={!!working || busy || !integ?.ai.configured} onClick={() => run(true)} title={aiTitle}>✦ Generate with AI</button>
+        </div>
+      </div>
+      {integ && !integ.ai.configured && <p className="muted small">AI concepts need an Anthropic API key on the server (pay per use, about $0.05–0.15 per batch). Quick variations work without it.</p>}
+      {working && <p className="muted">{working}</p>}
+      {note && <p className="muted small" role="status">{note}
+        {concepts[0] && concepts[0].rationale !== QUICK && <> · <button className="btn ghost tiny" disabled={!!working} onClick={() => run(true, true)}>Regenerate</button></>}</p>}
+      {docs.length > 0 && <>
+        <div className="layout-grid">
+          {docs.map(({ c, doc }, i) => (
+            <div key={i} className="concept-card">
+              <button className="layout-card" disabled={busy} onClick={() => onOpen(doc, c.name)} aria-label={`Open concept ${c.name}`}>
+                <div className="layout-thumb"><DesignPreview doc={doc} width={W} height={H} maxSize={size} /></div>
+                <span>{c.name}</span>
+              </button>
+              {c.rationale !== QUICK && <small className="muted">{c.rationale}</small>}
+            </div>
+          ))}
+        </div>
+        <div className="row"><button className="btn" disabled={busy} onClick={() => onSaveAll(docs.map(({ c, doc }) => ({ doc, label: c.name })))}>Save all {docs.length} as designs</button></div>
+      </>}
     </div>
   );
 }

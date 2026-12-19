@@ -7,10 +7,12 @@
     "build": "vite build",
     "start": "node --env-file-if-exists=.env server/index.ts",
     "typecheck": "tsc --noEmit",
-    "dev:api": "node --env-file=.env --watch server/index.ts"
+    "dev:api": "node --env-file=.env --watch server/index.ts",
+    "models": "mkdir -p models && curl -fL -o models/isnet-general-use.onnx https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx && echo '60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a  models/isnet-general-use.onnx' | sha256sum -c"
   },
   "private": true,
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
     "@fastify/cookie": "^11.1.6",
     "@fastify/helmet": "^13.2.1",
     "@fastify/multipart": "^10.1.10",
@@ -18,11 +20,13 @@
     "@fastify/static": "^11.0.0",
     "fastify": "^5.12.10",
     "konva": "^10.14.0",
+    "onnxruntime-node": "^1.31.1",
     "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-konva": "^19.3.2",
-    "react-router-dom": "^7.18.8"
+    "react-router-dom": "^7.18.8",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

@@ -227,3 +227,11 @@ label.btn { display: inline-flex; color: var(--text); font-size: 14px; }
 .layer-name { flex: 1; text-align: left; background: none; border: none; color: var(--text); padding: 6px; font: inherit; font-size: 13px; cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: flex; gap: 8px; }
 .layers .btn.tiny { padding: 2px 5px; border: none; }
 @media (max-width: 1100px) { .editor-body { grid-template-columns: 240px 1fr; } .panel.right { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); max-height: 40vh; } .editor { height: auto; } }
+
+/* Stage 4: variations */
+.variations { display: grid; gap: 12px; margin-top: 12px; }
+.variations textarea { width: 100%; resize: vertical; }
+label.inline { display: flex; align-items: center; gap: 8px; }
+label.inline select, label.inline input[type=checkbox] { width: auto; }
+.concept-card { display: grid; gap: 6px; width: 258px; align-content: start; }
+.concept-card small { line-height: 1.35; }

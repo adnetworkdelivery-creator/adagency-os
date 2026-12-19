@@ -14,7 +14,7 @@ export type Layer = {
   brightness?: number; contrast?: number; saturation?: number; flipX?: boolean;
   // shape / badge
   shape?: 'rect' | 'ellipse' | 'triangle' | 'star' | 'line' | 'circle' | 'burst' | 'rounded' | 'ribbon';
-  fill2?: string; gradientAngle?: number;
+  fill2?: string; gradientAngle?: number; points?: number; innerRatio?: number;
   // icon
   icon?: string; filled?: boolean;
   // badge

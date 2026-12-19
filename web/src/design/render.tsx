@@ -105,7 +105,7 @@ function ShapeLayer({ l }: { l: Layer }) {
   switch (l.shape) {
     case 'ellipse': return <Ellipse x={w / 2} y={h / 2} radiusX={w / 2} radiusY={h / 2} {...p} />;
     case 'triangle': return <Line points={[w / 2, 0, w, h, 0, h]} closed {...p} />;
-    case 'star': return <>{hit(w, h)}<Star x={w / 2} y={h / 2} numPoints={5} outerRadius={w / 2} innerRadius={w * 0.2} scaleY={h / w} {...p} /></>;
+    case 'star': return <>{hit(w, h)}<Star x={w / 2} y={h / 2} numPoints={l.points ?? 5} outerRadius={w / 2} innerRadius={(w / 2) * (l.innerRatio ?? 0.4)} scaleY={h / w} {...p} /></>;
     case 'line': return <>{hit(w, h)}<Line points={[0, h / 2, w, h / 2]} stroke={l.fill ?? '#ffffff'} strokeWidth={Math.max(1, l.strokeWidth || h)} lineCap="round" {...shadowProps(l)} /></>;
     default: return <Rect width={w} height={h} cornerRadius={l.cornerRadius} {...p} />;
   }

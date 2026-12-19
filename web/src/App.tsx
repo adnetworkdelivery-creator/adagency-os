@@ -170,7 +170,7 @@ function BusinessSwitch({ orgId }: { orgId: string }) {
 }
 
 // ---------------------------------------------------------------- pages
-type Integrations = { ffmpeg: { available: boolean; detail: string | null }; meta: { connected: boolean; detail: string }; ai: { configured: boolean; detail: string } };
+type Integrations = { ffmpeg: { available: boolean; detail: string | null }; meta: { connected: boolean; detail: string }; ai: { configured: boolean; model: string }; cutout: { available: boolean }; aiMonthUsd: number };
 type AuditEntry = { id: number; action: string; target: string | null; meta: object; created_at: string; user_name: string | null };
 
 function Dashboard({ me }: { me: Me }) {
@@ -196,7 +196,8 @@ function Dashboard({ me }: { me: Me }) {
           {integ.error && <div className="error">{integ.error}</div>}
           {integ.data && <ul className="status-list">
             <Status ok={integ.data.ffmpeg.available} label="Video rendering engine (FFmpeg)" detail={integ.data.ffmpeg.available ? 'Installed' : 'Not installed on server'} />
-            <Status ok={integ.data.ai.configured} label="AI provider" detail={integ.data.ai.configured ? 'API key configured' : 'Not configured — optional until Stage 4'} />
+            <Status ok={integ.data.ai.configured} label="AI provider" detail={integ.data.ai.configured ? 'API key configured' : 'Not configured (optional)'} />
+            <Status ok={integ.data.cutout.available} label="Background removal (local)" detail={integ.data.cutout.available ? 'Installed' : 'Run npm run models'} />
             <Status ok={integ.data.meta.connected} label="Meta advertising account" detail="Not connected — arrives in Stage 11" />
           </ul>}
         </div>}
@@ -256,7 +257,9 @@ function Integrations() {
       {error && <div className="error">{error}</div>}
       {data && <div className="card"><ul className="status-list">
         <Status ok={data.ffmpeg.available} label="FFmpeg (local video rendering, free)" detail={data.ffmpeg.detail ?? 'Not installed'} />
-        <Status ok={data.ai.configured} label="AI provider (Anthropic API, pay-per-use)" detail={data.ai.detail} />
+        <Status ok={data.ai.configured} label="AI art director (Anthropic API, pay-per-use)"
+          detail={data.ai.configured ? `${data.ai.model} · this month $${data.aiMonthUsd.toFixed(2)} (from our request log; your Anthropic invoice is authoritative)` : 'Not configured. Set ANTHROPIC_API_KEY on the server to enable AI concepts (about $0.05–0.15 per batch).'} />
+        <Status ok={data.cutout.available} label="Background removal (local ISNet model, free)" detail={data.cutout.available ? 'Installed, runs on this server' : 'Model not downloaded. Run npm run models on the server (≈180 MB).'} />
         <Status ok={data.meta.connected} label="Meta Marketing API (official, OAuth)" detail={data.meta.detail} />
       </ul></div>}
     </Page>

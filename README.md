@@ -8,7 +8,8 @@ Requires Node 22.18+ (runs TypeScript natively, no build step for the server), P
 
 ```bash
 npm install
-cp .env.example .env            # set DATABASE_URL
+cp .env.example .env            # set DATABASE_URL (and optionally ANTHROPIC_API_KEY)
+npm run models                  # optional: downloads the ~180 MB background-removal model (Apache-2.0)
 npm run dev:api                 # API on :3000, applies migrations on start
 npm run dev:web                 # UI on :5173 (proxies /api)
 # production: npm run build && NODE_ENV=production npm start   (serves UI + API on :3000)
@@ -46,7 +47,8 @@ CREATE DATABASE adagency OWNER adagency;
 | Service | Needed from | Cost |
 |---|---|---|
 | PostgreSQL, FFmpeg, Node hosting | now | Free software; a small VPS ~US$10–25/month |
-| Anthropic API (AI director, copy, strategy) | Stage 4 / 10 | Pay per use, **not included in Claude Pro**. Typically cents per creative brief |
-| AI image / video / voice generation | Stage 4 / 8 (optional) | Pay per use; provider chosen and costed at that stage |
+| Anthropic API (AI art director, copy, strategy) | Stage 4 / 10 (optional) | Pay per use, **not included in Claude Pro**. Default model Claude Opus 5.5 ($4 / $20 per million input/output tokens): about US$0.05–0.15 per batch of concepts; repeated briefs are cached free. Set `AI_MODEL` to change model |
+| Background removal (ISNet, local) | Stage 4 | Free, runs on your server's CPU |
+| AI image / video / voice generation | Stage 8 (optional) | Pay per use; provider chosen and costed at that stage |
 | Meta Marketing API | Stage 11 | Free API. Requires a Meta developer app, Business Verification and App Review for `ads_management`/`ads_read` (Advanced Access) to manage other businesses' accounts. Weeks of lead time — start early |
 | Email (member invites, reports) | later | Free tiers exist (e.g. a transactional email provider) |

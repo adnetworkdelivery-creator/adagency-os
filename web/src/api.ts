@@ -41,3 +41,10 @@ export async function uploadImage(businessId: string, kind: 'logo' | 'product_im
   if (!res.ok) throw new ApiError(res.status, data?.error ?? `Upload failed (${res.status})`);
   return data;
 }
+
+/** A creative concept from the AI art director (server/creative.ts) or the local quick-variation generator. */
+export type Concept = {
+  name: string; rationale: string; layout: string; background: 'layout' | 'spotlight' | 'rays' | 'circles' | 'diagonal';
+  headline: string; subheadline: string; offer: string; cta: string; primary: string; accent: string;
+  badge: 'burst' | 'circle' | 'rounded' | 'ribbon' | 'none'; uppercase: boolean;
+};

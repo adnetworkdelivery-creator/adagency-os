@@ -1,12 +1,12 @@
-import type { Business, Product } from '../api.ts';
+import type { Business, Concept, Product } from '../api.ts';
 import { formatMoney } from '../ui.tsx';
 import { type Doc, type Layer, contrastText, newId } from './types.ts';
 
 // Layout engine: builds an editable layer document from the business brand and a product.
 // Positions are proportional so every layout adapts to square, portrait, story and landscape.
-// Stage 4 (AI) picks layouts, writes copy and creates variations on top of these.
+// Stage 4: a Concept (from the AI art director or quickConcepts) overrides copy, colours, price tag and background.
 
-export type LayoutInput = { width: number; height: number; business: Business; product?: Product | null };
+export type LayoutInput = { width: number; height: number; business: Business; product?: Product | null; concept?: Concept | null; productAssetId?: string | null };
 export type LayoutDef = { id: string; label: string; build: (i: LayoutInput) => Doc };
 
 function shade(hex: string, amount: number) {
@@ -23,18 +23,21 @@ function fit(text: string, width: number, base: number, maxLines = 2) {
   return { size: Math.round(size), height: Math.round(lines * size * 1.1) };
 }
 
-function ctx({ width: W, height: H, business: b, product: p }: LayoutInput) {
+function ctx({ width: W, height: H, business: b, product: p, concept: k, productAssetId }: LayoutInput) {
   const colors = b.brand.colors ?? [];
-  const primary = colors[0]?.hex ?? '#1E2A78';
-  const accent = colors[1]?.hex ?? '#FFC400';
+  const primary = k?.primary ?? colors[0]?.hex ?? '#1E2A78';
+  const accent = k?.accent ?? colors[1]?.hex ?? '#FFC400';
   const price = p?.price != null ? formatMoney(p.price, b.currency) : '';
   const was = p?.compareAtPrice != null ? formatMoney(p.compareAtPrice, b.currency) : '';
   return {
     W, H, S: Math.min(W, H), landscape: W / H > 1.3, tall: H / W > 1.5, b, p, primary, accent,
     heading: b.brand.headingFont || 'Montserrat', body: b.brand.bodyFont || 'Inter',
-    headline: p?.name || b.brand.tagline || b.name,
-    kicker: p?.offer || (p ? b.brand.tagline : '') || '',
-    price, was, cta: b.adPreferences.ctas?.[0] || 'Shop now',
+    headline: k?.headline || p?.name || b.brand.tagline || b.name,
+    kicker: k ? k.offer : p?.offer || (p ? b.brand.tagline : '') || '',
+    sub: k?.subheadline ?? '',
+    price, was, cta: k?.cta || b.adPreferences.ctas?.[0] || 'Shop now',
+    badge: k?.badge, upper: (d: boolean) => (k ? k.uppercase : d),
+    photo: productAssetId ?? p?.imageAssetId ?? null,
   };
 }
 type C = ReturnType<typeof ctx>;
@@ -47,13 +50,16 @@ const text = (c: C, name: string, t: string, x: number, y: number, w: number, ba
 };
 const logo = (c: C, x: number, y: number, size: number): Layer[] => c.b.logoAssetId
   ? [L({ type: 'image', name: 'Logo', assetId: c.b.logoAssetId, fit: 'contain', x, y, width: size * 2.2, height: size })] : [];
-const product = (c: C, x: number, y: number, w: number, h: number, shadow = true): Layer[] => c.p?.imageAssetId
-  ? [L({ type: 'image', name: 'Product photo', assetId: c.p.imageAssetId, fit: 'contain', x, y, width: w, height: h,
+const product = (c: C, x: number, y: number, w: number, h: number, shadow = true): Layer[] => c.photo
+  ? [L({ type: 'image', name: 'Product photo', assetId: c.photo, fit: 'contain', x, y, width: w, height: h,
       ...(shadow ? { shadowColor: '#000000', shadowBlur: c.S * 0.04, shadowOffsetY: c.S * 0.02, shadowOpacity: 0.35 } : {}) })] : [];
-const priceBadge = (c: C, x: number, y: number, size: number, shape: Layer['shape'] = 'burst', fill = c.accent): Layer[] => c.price
-  ? [L({ type: 'badge', name: 'Price tag', shape, x, y, width: shape === 'ribbon' ? size * 1.9 : size, height: shape === 'ribbon' ? size * 0.62 : size, fill,
+const priceBadge = (c: C, x: number, y: number, size: number, shape0: Layer['shape'] = 'burst', fill = c.accent): Layer[] => {
+  if (!c.price || c.badge === 'none') return [];
+  const shape = c.badge ?? shape0;
+  return [L({ type: 'badge', name: 'Price tag', shape, x, y, width: shape === 'ribbon' ? size * 1.9 : size, height: shape === 'ribbon' ? size * 0.62 : size, fill,
       textColor: contrastText(fill), fontFamily: c.heading, top: c.was ? 'NOW' : 'ONLY', main: c.price, bottom: c.was, strikeBottom: !!c.was,
-      shadowColor: '#000000', shadowBlur: size * 0.08, shadowOffsetY: size * 0.03, shadowOpacity: 0.3 })] : [];
+      shadowColor: '#000000', shadowBlur: size * 0.08, shadowOffsetY: size * 0.03, shadowOpacity: 0.3 })];
+};
 const button = (c: C, cx: number, y: number, w: number, h: number, fill: string, align: 'center' | 'left' = 'center'): Layer[] => {
   const x = align === 'center' ? cx - w / 2 : cx;
   const fs = Math.round(h * 0.4);
@@ -74,18 +80,21 @@ const bold: LayoutDef = {
       return { background: bg, layers: [
         ...logo(c, m, m, S * 0.11),
         ...(c.kicker ? [text(c, 'Offer', c.kicker, m, H * 0.26, col, S * 0.06, c.accent, { fontWeight: 'bold', uppercase: true, letterSpacing: 2 }, 1)] : []),
-        text(c, 'Headline', c.headline, m, H * 0.38, col, S * 0.13, fg, { fontFamily: c.heading, fontWeight: 'bold', uppercase: true }),
+        text(c, 'Headline', c.headline, m, H * 0.38, col, S * 0.13, fg, { fontFamily: c.heading, fontWeight: 'bold', uppercase: c.upper(true) }),
         ...button(c, m, H - m - S * 0.14, col * 0.6, S * 0.14, c.accent, 'left'),
         ...product(c, W * 0.5, H * 0.08, W * 0.46, H * 0.84),
         ...priceBadge(c, W * 0.47, H * 0.5, S * 0.42),
       ] };
     }
     const top = c.tall ? H * 0.1 : m;
+    const head = text(c, 'Headline', c.headline, m, top + S * 0.22, W - 2 * m, S * 0.1, fg, { fontFamily: c.heading, fontWeight: 'bold', uppercase: c.upper(true), align: 'center' });
+    const pTop = Math.max(H * (c.tall ? 0.33 : 0.38), head.y + head.height + S * 0.03);
+    const pBottom = H * (c.tall ? 0.75 : 0.78);
     return { background: bg, layers: [
       ...logo(c, m, top, S * 0.1),
       ...(c.kicker ? [text(c, 'Offer', c.kicker, m, top + S * 0.15, W - 2 * m, S * 0.045, c.accent, { fontWeight: 'bold', uppercase: true, letterSpacing: 3, align: 'center' }, 1)] : []),
-      text(c, 'Headline', c.headline, m, top + S * 0.22, W - 2 * m, S * 0.1, fg, { fontFamily: c.heading, fontWeight: 'bold', uppercase: true, align: 'center' }),
-      ...product(c, W * 0.1, H * (c.tall ? 0.33 : 0.38), W * 0.8, H * (c.tall ? 0.42 : 0.4)),
+      head,
+      ...product(c, W * 0.1, pTop, W * 0.8, pBottom - pTop),
       ...priceBadge(c, W - m - S * 0.32, H * (c.tall ? 0.62 : 0.62), S * 0.32),
       ...button(c, W / 2, H - m - S * 0.1 - (c.tall ? H * 0.08 : 0), W * 0.5, S * 0.1, c.accent),
     ] };
@@ -98,10 +107,11 @@ const clean: LayoutDef = {
     const c = ctx(i), { W, H, S } = c, m = S * 0.07, ink = '#151515';
     const bg = { type: 'solid' as const, color: '#F6F5F2' };
     const details = (x: number, y: number, w: number): Layer[] => {
-      const head = text(c, 'Product name', c.headline, x, y, w, S * 0.075, ink, { fontFamily: c.heading, fontWeight: 'bold' });
+      const head = text(c, 'Product name', c.headline, x, y, w, S * 0.075, ink, { fontFamily: c.heading, fontWeight: 'bold', uppercase: c.upper(false) });
       let yy = y + head.height + S * 0.025;
       const out: Layer[] = [head];
-      if (c.p?.description) { const d = text(c, 'Description', c.p.description.slice(0, 110), x, yy, w, S * 0.032, '#555555', { lineHeight: 1.35 }, 3); out.push(d); yy += d.height + S * 0.03; }
+      const desc = c.sub || c.p?.description;
+      if (desc) { const d = text(c, c.sub ? 'Subheadline' : 'Description', desc.slice(0, 110), x, yy, w, S * 0.032, '#555555', { lineHeight: 1.35 }, 3); out.push(d); yy += d.height + S * 0.03; }
       if (c.price) {
         out.push(text(c, 'Price', c.price, x, yy, w, S * 0.085, c.primary, { fontFamily: c.heading, fontWeight: 'bold' }, 1));
         if (c.was) out.push(text(c, 'Original price', c.was, x, yy + S * 0.1, w, S * 0.035, '#888888', {}, 1));
@@ -143,8 +153,10 @@ const split: LayoutDef = {
       ...product(c, c.landscape ? W * 0.52 : W * 0.1, c.landscape ? H * 0.08 : H * 0.04, c.landscape ? W * 0.44 : W * 0.8, c.landscape ? H * 0.84 : H * 0.48),
     ];
     if (c.kicker) { const k = text(c, 'Offer', c.kicker, tx, y, tw, S * 0.04, c.accent, { fontWeight: 'bold', uppercase: true, letterSpacing: 2 }, 1); layers.push(k); y += k.height + S * 0.02; }
-    const h = text(c, 'Headline', c.headline, tx, y, tw, S * 0.085, fg, { fontFamily: c.heading, fontWeight: 'bold' });
+    const h = text(c, 'Headline', c.headline, tx, y, tw, S * 0.085, fg, { fontFamily: c.heading, fontWeight: 'bold', uppercase: c.upper(false) });
     layers.push(h); y += h.height + S * 0.03;
+    if (c.sub && !c.landscape) { const sb = text(c, 'Subheadline', c.sub, tx, y, tw * 0.62, S * 0.032, fg, { lineHeight: 1.3, opacity: 0.85 }, 2); layers.push(sb); y += sb.height + S * 0.02; }
+    else if (c.sub) { const sb = text(c, 'Subheadline', c.sub, tx, y, tw, S * 0.034, fg, { lineHeight: 1.3, opacity: 0.85 }, 3); layers.push(sb); y += sb.height + S * 0.03; }
     if (c.price) { layers.push(text(c, 'Price', c.price + (c.was ? `  ` : ''), tx, y, tw * 0.6, S * 0.08, fg, { fontFamily: c.heading, fontWeight: 'bold' }, 1)); if (c.was) layers.push(text(c, 'Original price', `was ${c.was}`, tx, y + S * 0.095, tw, S * 0.032, shade(fg === '#FFFFFF' ? '#FFFFFF' : '#111111', fg === '#FFFFFF' ? -0.25 : 0.3), {}, 1)); }
     layers.push(...button(c, block.x + block.w - m - S * 0.36, block.y + block.h - m - S * 0.095, S * 0.36, S * 0.095, c.accent, 'left'));
     layers.push(...logo(c, c.landscape ? tx : W - m - S * 0.2, c.landscape ? H - m - S * 0.09 : m, S * 0.09));
@@ -157,7 +169,7 @@ const sale: LayoutDef = {
   build: (i) => {
     const c = ctx(i), { W, H, S } = c, m = S * 0.06;
     const bg = { type: 'linear' as const, color: '#1A1A1A', color2: '#050505', angle: 160 };
-    const big = (c.p?.offer || 'Special offer').toUpperCase();
+    const big = (c.kicker || 'Special offer').toUpperCase();
     const stripeY = c.landscape ? H * 0.12 : H * (c.tall ? 0.12 : 0.07);
     const stripeH = S * 0.2;
     const layers: Layer[] = [
@@ -171,14 +183,117 @@ const sale: LayoutDef = {
     } else {
       layers.push(...product(c, W * 0.1, stripeY + stripeH + H * 0.04, W * 0.8, H * (c.tall ? 0.36 : 0.38)),
         text(c, 'Product name', c.headline, m, H * (c.tall ? 0.7 : 0.72), W - 2 * m, S * 0.06, '#FFFFFF', { fontFamily: c.heading, fontWeight: 'bold', align: 'center' }),
-        ...priceBadge(c, W / 2 - S * 0.29, H * (c.tall ? 0.77 : 0.81), S * 0.3, 'ribbon', c.primary));
+        ...priceBadge(c, m, H * (c.tall ? 0.77 : 0.81), S * 0.3, 'ribbon', c.primary));
     }
-    layers.push(...logo(c, m, H - m - S * 0.08 - (c.tall ? H * 0.06 : 0), S * 0.08));
+    layers.push(...logo(c, c.landscape ? m : W - m - S * 0.08 * 2.2, H - m - S * 0.08 - (c.tall ? H * 0.06 : 0), S * 0.08));
     return { background: bg, layers };
   },
 };
 
-export const LAYOUTS: LayoutDef[] = [bold, clean, split, sale];
+const spotlight: LayoutDef = {
+  id: 'spotlight', label: 'Spotlight',
+  build: (i) => {
+    const c = ctx(i), { W, H, S } = c, m = S * 0.06, fg = '#FFFFFF';
+    const bg = { type: 'radial' as const, color: shade(c.primary, -0.3), color2: '#050505' };
+    const podium = (cx: number, cy: number, w: number): Layer[] => [
+      L({ type: 'shape', name: 'Glow', shape: 'ellipse', x: cx - w * 0.75, y: cy - w * 1.05, width: w * 1.5, height: w * 1.2, fill: c.primary, opacity: 0.35, shadowColor: c.primary, shadowBlur: S * 0.12, shadowOpacity: 1 }),
+      L({ type: 'shape', name: 'Podium', shape: 'ellipse', x: cx - w / 2, y: cy - S * 0.045, width: w, height: S * 0.09, fill: shade(c.primary, 0.1), fill2: shade(c.primary, -0.65), gradientAngle: 90, shadowColor: '#000000', shadowBlur: S * 0.05, shadowOffsetY: S * 0.02, shadowOpacity: 0.6 }),
+    ];
+    if (c.landscape) {
+      const col = W * 0.42; let y = H * 0.28;
+      const h = text(c, 'Headline', c.headline, m, y, col, S * 0.1, fg, { fontFamily: c.heading, fontWeight: 'bold', uppercase: c.upper(false) });
+      const layers: Layer[] = [...podium(W * 0.72, H * 0.84, W * 0.38), ...logo(c, m, m, S * 0.1), h]; y += h.height + S * 0.03;
+      if (c.sub) { const sb = text(c, 'Subheadline', c.sub, m, y, col, S * 0.045, fg, { opacity: 0.8, lineHeight: 1.3 }, 3); layers.push(sb); }
+      layers.push(...product(c, W * 0.52, H * 0.06, W * 0.4, H * 0.8), ...priceBadge(c, W * 0.86 - S * 0.1, H * 0.05, S * 0.28, 'circle'),
+        ...button(c, m, H - m - S * 0.13, col * 0.6, S * 0.13, c.accent, 'left'));
+      return { background: bg, layers };
+    }
+    const top = c.tall ? H * 0.1 : m, podY = H * (c.tall ? 0.72 : 0.77);
+    let y = top + S * 0.12;
+    const layers: Layer[] = [...podium(W / 2, podY, W * 0.6), ...logo(c, m, top, S * 0.08)];
+    const h = text(c, 'Headline', c.headline, m, y, W - 2 * m, S * 0.075, fg, { fontFamily: c.heading, fontWeight: 'bold', align: 'center', uppercase: c.upper(false), letterSpacing: 1 });
+    layers.push(h); y += h.height + S * 0.015;
+    if (c.sub) { const sb = text(c, 'Subheadline', c.sub, m * 2, y, W - 4 * m, S * 0.032, fg, { opacity: 0.8, align: 'center', lineHeight: 1.3 }, 2); layers.push(sb); y += sb.height; }
+    const pTop = Math.max(y + S * 0.03, H * 0.26);
+    layers.push(...product(c, W * (c.price && c.badge !== 'none' ? 0.1 : 0.17), pTop, W * 0.66, podY - pTop + S * 0.02),
+      ...priceBadge(c, W - m - S * 0.24, pTop + (podY - pTop) * 0.12, S * 0.24, 'circle'),
+      ...button(c, W / 2, H - m - S * 0.09 - (c.tall ? H * 0.07 : 0), W * 0.42, S * 0.09, c.accent));
+    return { background: bg, layers };
+  },
+};
+
+const minimal: LayoutDef = {
+  id: 'minimal', label: 'Minimal',
+  build: (i) => {
+    const c = ctx(i), { W, H, S } = c, m = S * 0.08, ink = '#151515';
+    const bg = { type: 'solid' as const, color: shade(c.primary, 0.94) };
+    const copyW = c.landscape ? W * 0.42 : W - 2 * m;
+    let y = c.landscape ? H * 0.22 : m + S * (c.tall ? 0.2 : 0.12);
+    const layers: Layer[] = [...logo(c, m, c.tall ? H * 0.06 : m * 0.8, S * 0.07)];
+    if (c.kicker) { const k = text(c, 'Offer', c.kicker, m, y, copyW, S * 0.03, c.primary, { uppercase: true, letterSpacing: 4, fontWeight: 'bold' }, 1); layers.push(k); y += k.height + S * 0.02; }
+    const h = text(c, 'Headline', c.headline, m, y, copyW * 0.9, S * 0.085, ink, { fontFamily: c.body, fontWeight: 'normal', uppercase: c.upper(false), letterSpacing: -1 });
+    layers.push(h); y += h.height + S * 0.02;
+    if (c.sub) { const sb = text(c, 'Subheadline', c.sub, m, y, copyW * 0.8, S * 0.03, '#555555', { lineHeight: 1.4 }, 2); layers.push(sb); y += sb.height; }
+    const bottom = H - m - (c.tall ? H * 0.05 : 0);
+    if (c.landscape) layers.push(...product(c, W * 0.5, H * 0.08, W * 0.44, H * 0.84, false));
+    else layers.push(...product(c, W * 0.22, Math.max(y + S * 0.04, H * 0.36), W * 0.72, bottom - Math.max(y + S * 0.04, H * 0.36) - S * 0.02, false));
+    if (c.price) {
+      layers.push(text(c, 'Price', c.price, m, bottom - S * 0.17, copyW * 0.5, S * 0.05, ink, { fontWeight: 'bold' }, 1));
+      if (c.was) layers.push(text(c, 'Original price', `was ${c.was}`, m, bottom - S * 0.11, copyW * 0.5, S * 0.026, '#777777', {}, 1));
+    }
+    layers.push(...button(c, m, bottom - S * 0.06, S * 0.3, S * 0.065, ink, 'left'));
+    return { background: bg, layers };
+  },
+};
+
+export const LAYOUTS: LayoutDef[] = [bold, clean, split, sale, spotlight, minimal];
+
+/** Background treatments drawn as editable layers behind the layout. */
+function decorate(doc: Doc, c: C, style: Concept['background']): Doc {
+  const { W, H, S } = c, big = Math.max(W, H), base = doc.background.color;
+  const tone = contrastText(base);
+  let background = doc.background;
+  const behind: Layer[] = [];
+  if (style === 'spotlight') background = tone === '#FFFFFF'
+    ? { type: 'radial', color: shade(base, 0.25), color2: shade(base, -0.55) }
+    : { type: 'radial', color: '#FFFFFF', color2: shade(c.primary, 0.75) };
+  if (style === 'rays') behind.push(L({ type: 'shape', name: 'Sunburst', shape: 'star', points: 24, innerRatio: 0.04, x: W / 2 - big * 0.9, y: H * 0.5 - big * 0.9, width: big * 1.8, height: big * 1.8, fill: tone, opacity: 0.12 }));
+  if (style === 'circles') behind.push(
+    L({ type: 'shape', name: 'Circle', shape: 'ellipse', x: W - S * 0.45, y: -S * 0.25, width: S * 0.75, height: S * 0.75, fill: c.accent, opacity: 0.25 }),
+    L({ type: 'shape', name: 'Circle', shape: 'ellipse', x: -S * 0.35, y: H - S * 0.5, width: S * 0.9, height: S * 0.9, fill: tone, opacity: 0.1 }),
+    L({ type: 'shape', name: 'Circle', shape: 'ellipse', x: W * 0.06, y: H * 0.3, width: S * 0.12, height: S * 0.12, fill: c.accent, opacity: 0.4 }));
+  if (style === 'diagonal') behind.push(L({ type: 'shape', name: 'Diagonal band', shape: 'rect', x: -big * 0.2, y: H * 0.62, width: big * 1.6, height: S * 0.32, rotation: -18, fill: tone, opacity: 0.12 }));
+  return { background, layers: [...behind, ...doc.layers] };
+}
+
+/** Renders a concept into an editable document. */
+export function buildConcept(i: LayoutInput & { concept: Concept }): Doc {
+  const layout = LAYOUTS.find((l) => l.id === i.concept.layout) ?? bold;
+  return decorate(layout.build(i), ctx(i), i.concept.background);
+}
+
+/** Free, local variations (no AI): rotate layouts, backgrounds, brand colour pairings and price-tag styles. */
+export function quickConcepts(b: Business, p: Product | null, count: number): Concept[] {
+  const colors = (b.brand.colors ?? []).map((x) => x.hex);
+  const [c1, c2, c3] = [colors[0] ?? '#1E2A78', colors[1] ?? '#FFC400', colors[2] ?? '#111111'];
+  const offer = p?.offer ?? '';
+  type Plan = [string, Concept['background'], Concept['badge'], string, string, boolean];
+  const plans: Plan[] = [
+    ['bold', 'rays', 'burst', c1, c2, true],
+    ['spotlight', 'layout', 'circle', c1, c2, false],
+    ['split', 'circles', 'rounded', c1, c2, false],
+    ...(offer ? [['sale', 'layout', 'ribbon', c1, c2, true] satisfies Plan] : []),
+    ['clean', 'layout', 'none', c1, c2, false],
+    ['bold', 'diagonal', 'circle', c3, c1, true],
+    ['minimal', 'layout', 'none', c1, c2, false],
+    ['split', 'diagonal', 'burst', c2, c1, true],
+  ];
+  return plans.slice(0, count).map(([layout, background, badge, primary, accent, uppercase]) => ({
+    name: `${LAYOUTS.find((l) => l.id === layout)!.label}${background !== 'layout' ? ` · ${background}` : ''}`,
+    rationale: 'Brand layout variation (no AI).', layout, background, badge, primary, accent, uppercase,
+    headline: p?.name || b.brand.tagline || b.name, subheadline: '', offer, cta: b.adPreferences.ctas?.[0] || 'Shop now',
+  }));
+}
 
 export const blankDoc = (b: Business): Doc => ({ background: { type: 'solid', color: b.brand.colors?.[0]?.hex ?? '#FFFFFF' }, layers: [] });
 
