@@ -1,0 +1,83 @@
+# Deploying AdAgency OS
+
+One Linux server with Docker runs the whole platform: Postgres, the app, a separate job worker and Caddy for HTTPS.
+Tested with Docker 29 and Compose v2 on Ubuntu 24.04.
+
+## 1. Server
+
+- **Size:** 4 vCPU, 8 GB RAM and 100 GB disk handle a small agency. Video renders and voice jobs are CPU-bound; add cores before anything else. Storage grows with uploaded clips and renders.
+- **Cost:** a VPS this size is roughly US$25–60 a month (Hetzner, DigitalOcean, Vultr and similar). Everything else in the stack is free and open source.
+- **DNS:** point an A record for your domain (for example `ads.example.com`) at the server, and open ports 80 and 443. Caddy gets and renews the TLS certificate automatically (Let's Encrypt, free).
+
+## 2. Install
+
+```bash
+git clone https://github.com/<you>/adagency-os.git /opt/adagency-os && cd /opt/adagency-os
+cp deploy/env.example .env           # fill in DOMAIN, PUBLIC_URL and both database passwords
+docker compose up -d --build         # first build takes a few minutes
+docker compose run --rm app npm run models          # optional: background removal model (~180 MB)
+docker compose run --rm app npm run models:audio    # optional: local voices and subtitles (~340 MB)
+docker compose restart app worker
+```
+
+Open `https://<your domain>` and create the first account; it owns the first workspace.
+
+Settings are documented in `.env.example`. These matter in production:
+
+| Setting | Why |
+|---|---|
+| `PUBLIC_URL` | Must be `https://`. The server refuses to start otherwise. |
+| `TOKEN_ENCRYPTION_KEY` | Encrypts stored Meta tokens. Back it up outside the server; losing or changing it disconnects every Meta account. |
+| `ANTHROPIC_API_KEY` | Optional. Enables the AI features, paid per use (see README for costs). |
+| `META_APP_ID`, `META_APP_SECRET` | Optional. Meta integration; see `docs/META_SETUP.md`. |
+| `WORKER_CONCURRENCY`, `FFMPEG_THREADS` | Parallel jobs and threads per job in the worker. Keep their product at or below the core count. |
+| `PG_POOL_MAX` | Database connections per process (default 10). |
+
+## 3. Security built in
+
+- The database role the app uses (`adagency`) is created by `deploy/initdb.sh` without superuser or BYPASSRLS. Row-level security therefore always applies, and the server refuses to start in production with a role that would skip it.
+- Only Caddy is exposed. The app is reachable only through Caddy, which sets the forwarded client address the rate limits rely on. Never publish port 3000 directly.
+- Containers run as a non-root user. Secrets live only in `.env` on the server, never in the image or the browser bundle (`test/security.test.ts` checks the built bundle).
+- Session cookies are `HttpOnly`, `Secure` and `SameSite=Lax`, and HSTS is sent.
+
+## 4. Backups
+
+`scripts/backup.sh` writes a database dump and an archive of uploaded and rendered files to `backups/`, keeping 14 days.
+
+```bash
+crontab -e   # add:
+15 2 * * * cd /opt/adagency-os && scripts/backup.sh >> backups/backup.log 2>&1
+```
+
+Copy `backups/` to another machine or to object storage as well. Also keep `.env`, above all `TOKEN_ENCRYPTION_KEY`, somewhere safe.
+
+**Restore:**
+
+```bash
+docker compose stop app worker
+docker compose exec -T db pg_restore -U postgres -d adagency --clean --if-exists --no-owner --role=adagency < backups/db-<time>.dump
+docker compose run --rm --no-deps -T --user root -v "$PWD/backups:/backup" --entrypoint tar app xzf /backup/uploads-<time>.tar.gz -C /data
+docker compose start app worker
+```
+
+Both steps were tested on a running stack: tables, data, ownership, row-level security policies and files all came back.
+
+## 5. Monitoring and updates
+
+- **Health:** `GET /api/health` checks the database. Docker restarts the app when its health check fails. Point a free uptime monitor (for example UptimeRobot) at `https://<domain>/api/health`.
+- **Logs:** `docker compose logs -f app worker`. The app logs JSON lines; failed jobs and Meta errors appear there and in the Activity Log.
+- **Update:** `git pull && docker compose up -d --build`. Database migrations run automatically at start-up, inside a transaction each.
+- **Scaling:** move video work off the web server by running more workers (`docker compose up -d --scale worker=2`); jobs are claimed safely by one worker each. For more, put Postgres and the uploads on managed services and run several app containers behind the proxy.
+
+## 6. Performance (measured)
+
+`scripts/loadtest.ts` seeds a throwaway workspace and loads the busiest read endpoints. Results on the 4-core development container, 20 concurrent clients:
+
+| Endpoint | Requests/s | p95 |
+|---|---|---|
+| `/api/health` | 5 471 | 8 ms |
+| `/api/me`, business, design lists | 2 100–2 300 | 15 ms |
+| Analytics report, 30 days, 100 ads (≈17 600 stored rows) | 152 | 168 ms |
+| Analytics report, 90 days | 84 | 312 ms |
+
+Run it against a local or staging server only: `node --env-file=.env scripts/loadtest.ts http://127.0.0.1:3000 20 10`.

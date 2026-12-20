@@ -317,8 +317,48 @@ Limits:
 - No scheduled background sync: results refresh when someone opens the page or presses Sync.
 - **Cost:** the Meta API is free. The AI analyst is optional, at about US$0.02–0.05 a run with Claude Opus 5.5 (cached runs are free). Adding results to the strategist and creative briefs adds a few hundred input tokens, under US$0.002 a call.
 
-## Next: Stage 14 — Hardening and deploy
-To be planned at approval: security review, backups, monitoring, production configuration and deployment.
+## Stage 14 — Integration, security, performance and deployment ✅ (2026-12-20)
+Built:
+- **Security sweep tests** (`test/security.test.ts`). They run over every registered API route, so a route added later without protection fails the suite.
+  - Every non-public route answers 401 without a session.
+  - No GET route returns another workspace's business, product or design, whatever id it is given.
+  - No write route changes another workspace's business.
+  - Cookie flags, CSRF (non-JSON writes refused), CSP, HSTS, nosniff, hashed passwords and login throttling.
+  - The built frontend contains no secret values.
+- **Fix found by the sweep:** Fastify validated request bodies before the permission check, so anonymous requests got validation errors (400) instead of 401. Auth now runs first, before the body is even parsed.
+- **Production start-up guards:** the server refuses to start in production with a database role that bypasses row-level security, or with a non-https `PUBLIC_URL`.
+- **Deployment:**
+  - `Dockerfile`: Ubuntu 24.04, FFmpeg, Node from nodejs.org checked by SHA-256, non-root user, health check.
+  - `docker-compose.yml`: Postgres 16, app, separate worker, Caddy with automatic HTTPS.
+  - `deploy/initdb.sh` creates the app's database role without superuser or BYPASSRLS.
+  - `scripts/backup.sh` (database dump and files, 14-day retention) and `docs/DEPLOY.md` (install, settings, backups, restore, monitoring, updates, scaling).
+- **Performance:**
+  - `scripts/loadtest.ts` seeds 100 ads × 180 days of insights and loads the busiest reads.
+  - The analytics fatigue query now reads only the 14 days it needs: the report went from 43 to 28 ms alone, and 105 to 152 req/s under load.
+  - `PG_POOL_MAX` is configurable.
 
-## Outstanding stages
-14 Hardening & deploy
+Verified:
+- 87/87 tests, typecheck, build, `npm audit` (0 vulnerabilities).
+- The browser integration run: account → business → Meta connect → campaign → approval → publish → analytics → findings → approval requests. No page errors.
+- The Docker stack built and ran here over HTTPS (Caddy):
+  - registration with Secure cookie and HSTS;
+  - a video upload processed by the separate worker container (FFmpeg);
+  - backup, restore into a fresh database and in place, with row-level security intact.
+- Load test, 20 concurrent clients on 4 cores:
+  - reads: 2,100–5,500 req/s, p95 ≤ 15 ms;
+  - analytics report: 152 req/s, p95 168 ms (30 days); 84 req/s, p95 312 ms (90 days).
+
+Limits:
+- **Not deployed to a real server or domain.** HTTPS was checked with Caddy's local certificate.
+- Inside this sandbox the image only builds with the sandbox's proxy certificate added. A normal server needs nothing extra.
+- Model downloads inside the container were not run here.
+- Not done:
+  - email (password reset, invitations);
+  - off-site backup upload;
+  - centralised log or metrics service;
+  - two-factor sign-in.
+- Before going live with clients' ad accounts, Meta App Review and Business Verification are still needed (`docs/META_SETUP.md`).
+- **Cost:** a 4 vCPU / 8 GB VPS at about US$25–60 a month. Everything else in the stack is free; AI and ad spend as described in earlier stages.
+
+## Status
+All 14 stages are complete.

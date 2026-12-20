@@ -1,0 +1,51 @@
+# Production stack: Postgres, the app, a separate job worker and Caddy (automatic HTTPS).
+# Settings come from .env next to this file; start from deploy/env.example. See docs/DEPLOY.md.
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/initdb.sh:/docker-entrypoint-initdb.d/initdb.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 10s
+      retries: 10
+
+  app: &app
+    build: .
+    image: adagency-os
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://adagency:${APP_DB_PASSWORD}@db:5432/adagency
+      WORKER: "off"
+    volumes:
+      - uploads:/data/uploads
+      - fonts:/data/fonts
+      - models:/app/models
+    expose: ["3000"]   # reachable only through Caddy
+
+  worker:
+    <<: *app
+    command: ["npm", "run", "worker"]
+    expose: []
+    healthcheck: { disable: true }
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [app]
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+
+volumes: { pgdata: {}, uploads: {}, fonts: {}, models: {}, caddy: {} }

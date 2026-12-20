@@ -15,7 +15,7 @@ npm run dev:api                 # API on :3000, applies migrations on start, run
 npm run dev:web                 # UI on :5173 (proxies /api)
 # production: npm run build && NODE_ENV=production npm start   (serves UI + API on :3000)
 npm run worker                  # optional: jobs (media, renders, approved Meta changes) in a separate process (set WORKER=off for the API)
-npm test                        # API tests against TEST_DATABASE_URL (the test DB is wiped)
+npm test                        # API and security tests against TEST_DATABASE_URL (the test DB is wiped)
 npm run typecheck
 ```
 
@@ -24,6 +24,11 @@ The database role used by the app **must not be a superuser or have BYPASSRLS**,
 CREATE ROLE adagency LOGIN PASSWORD '...' NOSUPERUSER NOBYPASSRLS;
 CREATE DATABASE adagency OWNER adagency;
 ```
+In production the server refuses to start with such a role.
+
+## Deploy
+
+`docker compose up -d --build` runs Postgres, the app, a job worker and Caddy (automatic HTTPS) on one server. Steps, backups, restore, monitoring and measured performance: `docs/DEPLOY.md`.
 
 ## Architecture
 
