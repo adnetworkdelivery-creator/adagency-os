@@ -429,3 +429,26 @@ label.inline select, label.inline input[type=checkbox] { width: auto; }
 .meta-change { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; background: var(--panel-2); padding: 10px 12px; border-radius: 8px; margin-top: 10px; }
 .meta-change input, .meta-change select { width: auto; }
 @media (max-width: 900px) { .camp-ad { grid-template-columns: 1fr; } }
+
+/* Stage 13: analytics */
+.kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+.kpis .card { margin-bottom: 0; padding: 14px; } .kpis .stat-value { font-size: 22px; }
+.kpis + .card { margin-top: 16px; }
+.chart { width: 100%; height: auto; display: block; }
+.chart-bar { fill: var(--accent); } g:hover > .chart-bar { fill: var(--accent-2); }
+.chart-axis { stroke: var(--line); stroke-width: 1; }
+.chart-label { fill: var(--muted); font-size: 10px; }
+.inline-select { width: auto; min-width: 140px; }
+.findings { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.finding { border-left: 3px solid var(--line); padding: 4px 0 4px 12px; display: grid; gap: 4px; }
+.finding-high { border-color: var(--danger); } .finding-medium { border-color: var(--warn); } .finding-info { border-color: var(--ok); }
+.print-only { display: none; }
+@media (max-width: 1000px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+@media print {
+  .sidebar, .topbar, .no-print, .page-head { display: none !important; }
+  .shell { display: block; } .kpis { grid-template-columns: repeat(5, 1fr); }
+  .print-only { display: block; }
+  body, .main, .card { background: #fff !important; color: #000 !important; }
+  .card { border-color: #ccc; break-inside: avoid; } .muted { color: #555 !important; }
+  .content { padding: 0; max-width: none; } .chart-bar { fill: #444; }
+}

@@ -7,6 +7,7 @@ import type { Ctx } from './businesses.ts';
 import { HttpError } from './http.ts';
 import { readFileBuffer, storeFile } from './storage.ts';
 import { cutoutAvailable, removeBackground } from './cutout.ts';
+import { creativeLearnings } from './analytics.ts';
 
 // ---------------------------------------------------------------- AI provider
 // The model writes a creative *brief* (concept, copy, layout, colours); the browser turns it into
@@ -160,17 +161,18 @@ export async function creativeRoutes(app: FastifyInstance, { requirePerm, tenant
       const p = body.productId ? (await tx.query(`SELECT p.kind, p.name, p.description, p.category, p.price, p.compare_at_price, p.offer, a.storage_key
         FROM products p LEFT JOIN assets a ON a.id = p.image_asset_id WHERE p.id = $1 AND p.business_id = $2`, [body.productId, id])).rows[0] : null;
       if (body.productId && !p) throw new HttpError(400, 'Product does not belong to this business');
-      return { b, p };
+      return { b, p, results: await creativeLearnings(tx, id) };
     });
     if (!ai) throw new HttpError(503, 'AI is not configured on the server (set ANTHROPIC_API_KEY). Quick variations work without it.');
 
-    const { b, p } = ctx;
+    const { b, p, results } = ctx;
     const brandColors: string[] = (b.brand.colors ?? []).map((c: { hex: string }) => c.hex);
     const brief = {
       business: { name: b.name, industry: b.industry, description: b.description, tagline: b.brand.tagline, voice: b.brand.voice, style: b.brand.style,
         avoid: b.brand.avoid, colours: b.brand.colors ?? [], currency: b.currency, objective: b.ad_preferences.objective, audience: b.ad_preferences.audience,
         tone: b.ad_preferences.tone, preferredCtas: b.ad_preferences.ctas ?? [] },
       product: p && { kind: p.kind, name: p.name, description: p.description, category: p.category, price: p.price, originalPrice: p.compare_at_price, offer: p.offer },
+      actualCampaignResults: results,
       format: `${body.width}×${body.height} px`, instruction: body.instruction ?? '', concepts: body.count,
     };
     const image = p?.storage_key ? await readFileBuffer(p.storage_key).then((buf) => sharp(buf).rotate().resize(768, 768, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer()).catch(() => null) : null;

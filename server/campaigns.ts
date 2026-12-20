@@ -10,7 +10,7 @@ import { enqueue, ffmpeg } from './media.ts';
 import { fileExists, storagePath } from './storage.ts';
 import { PLACEMENTS } from '../shared/platforms.ts';
 import { META_CTAS, OBJECTIVES } from './strategist.ts';
-import { budget, liveToken, markExpired, metaFailure, MetaError, toMinor, type MetaConfig, type MetaGraph } from './meta.ts';
+import { budget, liveToken, markExpired, metaCaller, metaFailure, MetaError, toMinor, type MetaConfig, type MetaGraph } from './meta.ts';
 
 // Stage 12: campaigns prepared from the platform's creatives, and the approval gate in front of every change sent to Meta.
 // A request stores the exact Graph API calls (payload) and their hash. Only an admin approving that same hash releases it,
@@ -322,15 +322,7 @@ export async function campaignRoutes(app: FastifyInstance, { requirePerm, tenant
     if (!d) throw new HttpError(404, 'Campaign not found');
     return d;
   };
-  const withMeta = async <T>(req: any, businessId: string, fn: (token: string) => Promise<T>) => {
-    if (!cfg || !graph) throw new HttpError(503, 'Meta is not configured on this server. See docs/META_SETUP.md.');
-    const { token, conn } = await tenant(req, (tx) => liveToken(tx, businessId, cfg));
-    try { return await fn(token); } catch (e) {
-      if (!(e instanceof MetaError)) throw e;
-      if (e.code === 190) await tenant(req, (tx) => markExpired(tx, conn.id, e.message));
-      throw metaFailure(e);
-    }
-  };
+  const withMeta = metaCaller(tenant, cfg, graph);
   const insertApproval = async (tx: Tx, req: any, businessId: string, kind: string, summary: any, payload: any, draftId: string | null) => {
     const r = (await tx.query(`INSERT INTO approvals (org_id, business_id, draft_id, kind, summary, payload, payload_hash, requested_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
       [req.auth.orgId, businessId, draftId, kind, summary, payload, payloadHash(payload), req.auth.userId])).rows[0];
@@ -447,24 +439,27 @@ export async function campaignRoutes(app: FastifyInstance, { requirePerm, tenant
     schema: { ...idParams, body: { type: 'object', additionalProperties: false, required: ['kind', 'account', 'objectId'], properties: {
       kind: { type: 'string', enum: ['status', 'budget', 'targeting', 'delete'] }, account: uuid, objectId: { type: 'string', pattern: '^[0-9]{1,30}$' },
       status: { type: 'string', enum: ['ACTIVE', 'PAUSED'] }, dailyBudget: { type: 'number', exclusiveMinimum: 0, maximum: 10_000_000 },
+      budgetChangePercent: { type: 'number', minimum: -90, maximum: 300 }, // from analytics recommendations: applied to the current budget read from Meta
       targeting: { type: 'object', additionalProperties: false, required: ['countries', 'ageMin', 'ageMax', 'gender'], properties: {
         countries: { type: 'array', minItems: 1, maxItems: 25, uniqueItems: true, items: { type: 'string', pattern: '^[A-Z]{2}$' } },
         ageMin: { type: 'integer', minimum: 18, maximum: 65 }, ageMax: { type: 'integer', minimum: 18, maximum: 65 }, gender: { type: 'string', enum: ['all', 'female', 'male'] } } },
     } } },
   }, async (req, reply) => {
     const { id } = req.params as { id: string };
-    const b = req.body as { kind: 'status' | 'budget' | 'targeting' | 'delete'; account: string; objectId: string; status?: string; dailyBudget?: number; targeting?: { countries: string[]; ageMin: number; ageMax: number; gender: string } };
+    const b = req.body as { kind: 'status' | 'budget' | 'targeting' | 'delete'; account: string; objectId: string; status?: string; dailyBudget?: number; budgetChangePercent?: number; targeting?: { countries: string[]; ageMin: number; ageMax: number; gender: string } };
     const { acc, biz } = await tenant(req, async (tx) => ({
       acc: (await tx.query(`SELECT meta_id, name, details FROM meta_assets WHERE id = $1 AND business_id = $2 AND type = 'ad_account' AND linked AND available`, [b.account, id])).rows[0],
       biz: (await tx.query('SELECT name FROM businesses WHERE id = $1', [id])).rows[0],
     }));
     if (!acc) throw new HttpError(404, 'Ad account is not linked to this business');
-    const o = await withMeta(req, id, (token) => graph!('GET', b.objectId, { fields: 'id,name,account_id,status,effective_status,daily_budget,lifetime_budget,targeting,campaign_id' }, token));
+    const o = await withMeta(req, id, (token) => graph!('GET', b.objectId, { fields: 'id,name,account_id,status,effective_status,daily_budget,lifetime_budget,targeting,campaign_id,adset_id' }, token));
     if (`act_${o.account_id}` !== acc.meta_id) throw new HttpError(404, 'This campaign or ad set is not in the linked ad account');
-    const level = o.campaign_id ? 'ad set' : 'campaign', cur: string = acc.details.currency ?? '';
+    const level = o.adset_id ? 'ad' : o.campaign_id ? 'ad set' : 'campaign', cur: string = acc.details.currency ?? '';
+    if (level === 'ad' && b.kind !== 'status' && b.kind !== 'delete') throw new HttpError(400, 'Budgets and targeting are set on the campaign or ad set, not on an ad');
     const base = { kind: b.kind, objectId: b.objectId, account: { metaId: acc.meta_id } };
     const head = { business: biz.name, account: `${acc.name} (${acc.meta_id})`, campaign: `${o.name} (${level} ${o.id})` };
     const daily = budget(o.daily_budget, cur);
+    if (b.kind === 'budget' && b.dailyBudget == null && b.budgetChangePercent != null && daily != null) b.dailyBudget = Math.round(daily * (1 + b.budgetChangePercent / 100) * 100) / 100;
     let summary: any, payload: any;
     if (b.kind === 'status') {
       if (!b.status) throw new HttpError(400, 'Choose ACTIVE or PAUSED');

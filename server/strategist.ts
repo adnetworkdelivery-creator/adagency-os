@@ -5,6 +5,7 @@ import { HttpError } from './http.ts';
 import { costUsd, sanitizeConcepts, conceptSchema, type AiCall, type Concept } from './creative.ts';
 import { STYLE_IDS, type StyleId } from './autoedit.ts';
 import { PLACEMENTS } from '../shared/platforms.ts';
+import { creativeLearnings } from './analytics.ts';
 
 // AI marketing strategist. One call plays the whole team (researcher, audience strategist, copywriter, creative
 // director, campaign strategist) from the business's own saved data, so nobody re-explains the business.
@@ -146,11 +147,11 @@ export async function strategistRoutes(app: FastifyInstance, { requirePerm, tena
   }, async (req, reply) => {
     const { id } = req.params as { id: string };
     const body = req.body as { productId?: string | null; instruction: string; objective?: string };
-    const { c, p } = await tenant(req, async (tx) => {
+    const { c, p, results } = await tenant(req, async (tx) => {
       const c = await businessContext(tx, id);
       const p = body.productId ? c.products.find((x) => x.id === body.productId) : null;
       if (body.productId && !p) throw new HttpError(400, 'Choose an active product of this business');
-      return { c, p };
+      return { c, p, results: await creativeLearnings(tx, id) };
     });
     if (!ai) throw new HttpError(503, 'The AI strategist needs an Anthropic API key on the server (set ANTHROPIC_API_KEY).');
 
@@ -164,6 +165,7 @@ export async function strategistRoutes(app: FastifyInstance, { requirePerm, tena
       otherProducts: c.products.filter((x) => x !== p).slice(0, 20).map((x) => ({ name: x.name, price: x.price, offer: x.offer })),
       recentCreatives: c.recent.map((r) => `${r.type}: ${r.name}`), previousStrategies: c.strategies.map((x) => x.summary),
       media: { readyClips: (c.media.clip ?? 0) + (c.media.product_demo ?? 0) + (c.media.testimonial ?? 0), music: c.media.music ?? 0 },
+      actualCampaignResults: results,
       requestedObjective: body.objective || null, placementIds: PLACEMENT_IDS, instruction: body.instruction,
     };
     let res: Awaited<ReturnType<AiCall>>;
