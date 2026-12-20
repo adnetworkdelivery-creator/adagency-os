@@ -82,8 +82,8 @@ export function AgentPage({ me }: { me: Me }) {
       { label: 'Strategy, audiences, copy and placements (AI strategist)', state: 'run' },
       { label: 'Posters (design engine)', state: f.posters ? 'todo' : 'skip' },
       { label: 'Video ad (video engine)', state: f.video ? 'todo' : 'skip' },
-      { label: 'Prepare the Meta campaign', state: 'later', note: 'Stage 11–12: needs a real Meta connection' },
-      { label: 'Your approval', state: 'later', note: 'Stage 12: server-enforced, only the exact approved action runs' },
+      { label: 'Prepare the Meta campaign', state: 'todo' },
+      { label: 'Your approval', state: 'todo' },
       { label: 'Monitor actual performance and optimise', state: 'later', note: 'Stage 13: from real Meta data only' },
     ];
     const show = (i: number, patch: Partial<Step>) => { s[i] = { ...s[i], ...patch }; setSteps([...s]); };
@@ -119,10 +119,20 @@ export function AgentPage({ me }: { me: Me }) {
         }
       }
       if (designIds.length || productionIds.length) await api('POST', `/strategies/${st.id}/outputs`, { designIds, productionIds });
+      const conn = (await api<{ connection: { status: string } | null }>('GET', `/businesses/${b.id}/meta`)).connection;
+      if (conn?.status !== 'active') {
+        show(5, { state: 'skip', note: <>No active Meta connection. <Link to="/meta">Connect Meta</Link>, then create the campaign from this strategy in <Link to="/campaigns">Campaigns</Link>.</> });
+        show(6, { state: 'skip' });
+      } else {
+        show(5, { state: 'run' });
+        const d = await api<{ id: string }>('POST', `/businesses/${b.id}/campaigns`, { strategyId: st.id });
+        show(5, { state: 'done', note: <>Draft with the strategy's audience, copy, placements and creatives · <Link to={`/campaigns/${d.id}`}>review it</Link> (set the budget, countries and landing page; save the posters for ads)</> });
+        show(6, { state: 'later', note: <>When the draft passes validation, request approval. An admin approves it on <Link to="/approvals">Approvals</Link>; only that exact campaign is sent to Meta, created paused unless you chose otherwise.</> });
+      }
     } catch (err) {
       const i = s.findIndex((x) => x.state === 'run');
       show(i < 0 ? 2 : i, { state: 'fail', note: (err as Error).message });
-      for (let j = (i < 0 ? 2 : i) + 1; j < 5; j++) if (s[j].state === 'todo') show(j, { state: 'skip' });
+      for (let j = (i < 0 ? 2 : i) + 1; j < 7; j++) if (s[j].state === 'todo') show(j, { state: 'skip' });
     }
     setBusy(false);
   };
@@ -204,7 +214,7 @@ export function StrategyView({ s, business }: { s: Strategy; business: Business 
       <Role who="Audience Strategist">
         {p.audiences.map((a, i) => <div key={i} className="audience"><b>{a.name}</b> <span className="muted small">{a.ageMin}–{a.ageMax} · {a.gender === 'all' ? 'all genders' : a.gender} · {a.locations || 'locations not set'}</span>
           <p className="small">{a.description}</p>{a.interests.length > 0 && <p className="small">Interests: {a.interests.join(', ')}</p>}<small className="muted">{a.reason}</small></div>)}
-        <small className="muted">Interests are suggestions; they are checked against Meta's targeting options when the campaign is prepared (Stage 12).</small>
+        <small className="muted">Interests are suggestions; in Campaigns they are looked up in Meta's own interest list before use.</small>
       </Role>
       <Role who="Copywriter">
         <b>Angles</b><ul>{p.angles.map((a, i) => <li key={i}><b>{a.name}:</b> {a.message}</li>)}</ul>
@@ -229,7 +239,7 @@ export function StrategyView({ s, business }: { s: Strategy; business: Business 
       </Role>
       <Role who="Performance Analyst · Optimisation Agent · Approval Agent">
         <p className="muted small">No campaign results yet: actual spend, reach, CTR, conversions and ROAS appear only after a real Meta connection (Stage 11) and analytics (Stage 13). Nothing above is a forecast of results.
-          Publishing, budgets and targeting will need your approval, enforced on the server (Stage 12).</p>
+          Publishing, budgets and targeting need an admin's approval, enforced on the server: <Link to="/campaigns">prepare a campaign from this strategy</Link>.</p>
       </Role>
     </div>
   );

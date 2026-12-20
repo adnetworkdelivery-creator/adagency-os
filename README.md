@@ -14,7 +14,7 @@ npm run models:audio            # optional: ~340 MB of local speech models (voic
 npm run dev:api                 # API on :3000, applies migrations on start, runs media jobs
 npm run dev:web                 # UI on :5173 (proxies /api)
 # production: npm run build && NODE_ENV=production npm start   (serves UI + API on :3000)
-npm run worker                  # optional: media jobs in a separate process (set WORKER=off for the API)
+npm run worker                  # optional: jobs (media, renders, approved Meta changes) in a separate process (set WORKER=off for the API)
 npm test                        # API tests against TEST_DATABASE_URL (the test DB is wiped)
 npm run typecheck
 ```
@@ -57,5 +57,5 @@ CREATE DATABASE adagency OWNER adagency;
 | Background removal (ISNet, local) | Stage 4 | Free, runs on your server's CPU |
 | Voiceover, subtitles (Kokoro TTS, Whisper base, Silero VAD via sherpa-onnx, local) | Stage 8 | Free (Apache-2.0 / MIT), run on your server's CPU at roughly real time for voice and ~10× real time for transcription; ~340 MB of models, ~0.5 GB RAM while in use. The optional "Write script with AI" uses the Anthropic API (well under US$0.01 per script) |
 | AI image / video generation | not planned | Not needed for the stages so far; any paid provider would be costed and approved first |
-| Meta Marketing API | Stage 11 | Free API. Requires a Meta developer app, Business Verification and App Review for `ads_management`/`ads_read` (Advanced Access) to manage other businesses' accounts. Weeks of lead time — start early. Setup steps: `docs/META_SETUP.md` |
+| Meta Marketing API | Stages 11–12 | Free API. Requires a Meta developer app, Business Verification and App Review for `ads_management`/`ads_read` (Advanced Access) to manage other businesses' accounts. Weeks of lead time — start early. Setup steps: `docs/META_SETUP.md` |
 | Email (member invites, reports) | later | Free tiers exist (e.g. a transactional email provider) |

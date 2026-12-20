@@ -3,6 +3,8 @@ import { type Tx, audit } from './db.ts';
 import type { Permission } from './auth.ts';
 import type { Ctx } from './businesses.ts';
 import { HttpError } from './http.ts';
+import { MAX_UPLOAD_BYTES, sniffImage, storeFile } from './storage.ts';
+import { sendFile } from './media.ts';
 
 // The layer document is stored as JSON and rendered by the editor. Validated strictly here because
 // every member of the business (and later the renderer/AI) reads it.
@@ -59,7 +61,7 @@ const designBody = (required: string[]) => ({
 const idParams = { params: { type: 'object', properties: { id: uuid }, required: ['id'] } } as const;
 const BIG = 3_000_000; // layer documents with many elements plus a thumbnail
 
-const COLS = `id, business_id AS "businessId", product_id AS "productId", name, width, height, version, created_at AS "createdAt", updated_at AS "updatedAt"`;
+const COLS = `id, business_id AS "businessId", product_id AS "productId", name, width, height, version, ad_image_at AS "adImageAt", created_at AS "createdAt", updated_at AS "updatedAt"`;
 
 /** Every image referenced by a design must be an asset of the same business (no cross-business leaks). */
 async function assertAssets(tx: Tx, doc: { background: { assetId?: string | null }; layers: { assetId?: string }[] }, businessId: string) {
@@ -150,5 +152,30 @@ export async function designRoutes(app: FastifyInstance, { requirePerm, tenant }
       await log(req, tx, 'design.deleted', r.name);
       return { ok: true };
     });
+  });
+
+  // Full-size image of the design as the editor renders it, used by Meta campaigns (the server cannot render Konva).
+  app.put('/api/designs/:id/ad-image', {
+    ...pre('business:write'), bodyLimit: Math.ceil(MAX_UPLOAD_BYTES * 1.4),
+    schema: { ...idParams, body: { type: 'object', additionalProperties: false, required: ['image'], properties: { image: { type: 'string', pattern: '^data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+$' } } } },
+  }, async (req) => {
+    const { id } = req.params as { id: string };
+    const buf = Buffer.from((req.body as { image: string }).image.split(',')[1], 'base64');
+    const t = sniffImage(buf);
+    if (!t || t.ext === 'webp') throw new HttpError(400, 'Send a PNG or JPEG image');
+    if (buf.length > MAX_UPLOAD_BYTES) throw new HttpError(413, 'Image is larger than 10 MB; export as JPG');
+    return tenant(req, async (tx) => {
+      const d = (await tx.query('SELECT org_id, name FROM designs WHERE id = $1', [id])).rows[0];
+      if (!d) throw new HttpError(404, 'Design not found');
+      const { key } = await storeFile(d.org_id, buf, t.ext);
+      const r = (await tx.query('UPDATE designs SET ad_image_key = $2, ad_image_at = now() WHERE id = $1 RETURNING ad_image_at AS "adImageAt"', [id, key])).rows[0];
+      await log(req, tx, 'design.ad_image_saved', d.name);
+      return r;
+    });
+  });
+  app.get('/api/designs/:id/ad-image', { ...pre('business:read'), schema: idParams }, async (req, reply) => {
+    const key = await tenant(req, async (tx) => (await tx.query('SELECT ad_image_key FROM designs WHERE id = $1', [(req.params as { id: string }).id])).rows[0]?.ad_image_key);
+    if (!key) throw new HttpError(404, 'No ad image saved for this design');
+    return sendFile(req, reply, key, key.endsWith('.png') ? 'image/png' : 'image/jpeg');
   });
 }

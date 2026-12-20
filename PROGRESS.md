@@ -225,8 +225,54 @@ Limits:
 - **Tokens:** user tokens last about 60 days, then the business reconnects. System-user tokens are not supported yet.
 - **Data:** live reads with a 5-minute cache. At most 100 objects per level and 1,000 shared assets. No history and no charts yet (Stage 13).
 
-## Next: Stage 12 — AI Meta campaign manager and approvals
-To be planned at approval: turn a strategy into a draft campaign (objective, audiences, placements, budget, schedule, creatives, copy) validated against the linked ad account; asks for `ads_management`; every publish, budget, targeting, pause or delete action needs an approval enforced on the server, and only the exact approved payload is sent to Meta.
+## Stage 12 — AI Meta campaign manager and approvals ✅ (2026-12-20)
+Built (`server/campaigns.ts`, `web/src/Campaigns.tsx`, migration 011; changes in `meta.ts`, `designs.ts`, the design editor, the Meta page and the agent):
+- **Campaign drafts**, blank or from a strategy:
+  - Prefilled from the strategy: objective, first audience's ages and gender, placements, copy (primary texts, headlines, descriptions, CTA), and its posters and videos.
+  - Prefilled from the business: the linked ad account, Page and Instagram account when there is exactly one of each.
+  - Editable: special ad category, pixel, daily budget, schedule, countries, ages, gender, **real Meta interests** (looked up in Meta's interest list; the strategist's interests are suggestions to search), Advantage+ or manual placements (FB/IG feed, Stories, Reels), landing page, up to 6 ads.
+  - Creatives: designs (the editor's new **Save for ads** stores the full-size image the server cannot render itself) and videos (their latest finished render).
+- **Preview:** an approximate feed card per ad (Page, primary text cut at 125 characters, image or video, headline, description, button), labelled as approximate.
+- **Recommendations:** the strategist's budget note (marked as an AI estimate) and a learning-phase calculator (50 × cost per result ÷ 7, the cost an assumption), plus rule-based tips. Nothing is presented as a result.
+- **Validation before submission** (server-side, shown live):
+  - Blocking: linked and active ad account and Page, `ads_management` granted, supported objective, pixel for sales and leads, budget, countries, ages, dates, https landing page, creatives ready with files present, text present, website CTAs only, special-category limits.
+  - Warnings: truncation, stale ad image or render, aspect ratio vs placement, no end date, budget above the business's monthly budget, low budget.
+- **Approvals enforced on the server** (`approvals` table, new permission `campaigns:approve` for admin and owner):
+  - A request stores the exact Graph API payload and its SHA-256. It shows business, ad account, campaign, action, current settings (read from Meta) against proposed, budget impact and risks.
+  - Approving must quote that fingerprint. Editing the draft cancels its pending request. The worker runs an approved request once (a duplicate job or retry sends nothing), re-checks the fingerprint, and for live changes stops if Meta no longer shows what was approved.
+  - Covers: publish, daily budget, pause or start, ad set targeting (countries, ages, gender) and delete. Live changes are requested from the Meta Ads Manager table.
+  - Everything is audit-logged: requested, approved, rejected, cancelled, executed, failed.
+- **Publishing:** upload images and videos (thumbnail from FFmpeg, waits for Meta's processing), then the campaign **paused** with a campaign daily budget, then the ad set (exact audience), creatives and ads. Delivery starts only if the request said so, as the last call. A failure part-way leaves a paused campaign and says so.
+- `ads_management` is now requested. The consent page says changes need approval. Older connections show "Read-only" until reconnected.
+- The agent now prepares the campaign draft from its strategy and points to the approval step.
+
+Verified: 77/77 API tests (6 new, fake Graph API):
+- validation errors and warnings;
+- unknown fields refused;
+- interest search;
+- the exact publish call sequence and parameters (budget minor units, targeting, story spec, image and video);
+- editors cannot approve; a wrong fingerprint is refused; one decision only;
+- a second run sends nothing;
+- a tampered payload is not sent;
+- editing cancels the request;
+- an object in another ad account is refused;
+- a change made on Meta after approval stops execution;
+- budget, pause (rejected), targeting and delete flows;
+- no publishing without `ads_management`;
+- workspace isolation.
+
+Also typecheck, build, and a browser run against a stubbed Graph API: client invite → link accounts → new campaign → validation errors → fill in, Meta interest search → open the poster and "Save for ads" → no blocking problems → request → approve → "Done on Meta: campaign, ad set, 1 ad, paused" → budget change from the Meta table → approval showing ZAR 250 → 300 (+ZAR 50 a day) → approve → done. No page errors.
+
+Limits:
+- **Not run against the real Marketing API**, which is unreachable from here. Field combinations follow Meta's v26 docs, and the first real publish is the true test (it is created paused).
+- Needs `ads_management` with Advanced access (App Review) for clients' accounts.
+- Not supported yet: daily budgets only (no lifetime budget), one ad set per campaign, website destinations only (no lead forms, apps, call or message buttons), and no custom or lookalike audiences, regions or cities.
+- The preview is approximate (not Meta's `generatepreviews`).
+- Approved changes run in the job worker (inside the server by default), usually within seconds of approval.
+- **Cost:** no AI calls in this stage; the Meta API is free. Ad spend is whatever you approve.
+
+## Next: Stage 13 — Analytics and optimisation
+To be planned at approval: store daily insight snapshots per business (actual spend, reach, impressions, CTR, CPC, CPM, conversions, ROAS) with charts and comparisons; AI optimisation suggestions and creative-fatigue signals, clearly marked as recommendations, each turning into an approval request rather than a direct change.
 
 ## Outstanding stages
-12 Campaign manager & approvals · 13 Analytics · 14 Hardening & deploy
+13 Analytics · 14 Hardening & deploy

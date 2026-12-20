@@ -3,7 +3,7 @@ export type Module = { path: string; label: string; group: string; stage: number
 
 export const MODULES: Module[] = [
   { path: '/', label: 'Dashboard', group: 'Overview', stage: 1, ready: true, icon: '◧', summary: 'Workspace overview, platform readiness and recent activity.' },
-  { path: '/agent', label: 'AI Agent', group: 'Overview', stage: 10, ready: true, icon: '✦', summary: 'One instruction in: a strategy, copy, audiences and placements from your saved business data, with editable posters and a video ad built by the studios. Meta campaign preparation and approval follow in Stages 11–12.' },
+  { path: '/agent', label: 'AI Agent', group: 'Overview', stage: 10, ready: true, icon: '✦', summary: 'One instruction in: a strategy, copy, audiences and placements from your saved business data, with editable posters and a video ad built by the studios. It then prepares the Meta campaign draft for your approval.' },
 
   { path: '/businesses', label: 'Businesses & Clients', group: 'Clients', stage: 2, ready: true, icon: '▣', summary: 'Each business with its own logo, colours, fonts, information, products, preferences and connected ad accounts — strictly separated.' },
   { path: '/products', label: 'Products & Services', group: 'Clients', stage: 2, ready: true, icon: '◫', summary: 'Product catalogue with prices, offers and photos, reused by every creative and campaign.' },
@@ -14,8 +14,8 @@ export const MODULES: Module[] = [
 
   { path: '/strategist', label: 'AI Strategist', group: 'Marketing', stage: 10, ready: true, icon: '◎', summary: 'Your AI marketing team — researcher, audience strategist, copywriter, creative director and campaign strategist — planning from your data, with plans clearly separated from actual results.' },
   { path: '/meta', label: 'Meta Ads Manager', group: 'Marketing', stage: 11, ready: true, icon: '◈', summary: 'Official Meta Marketing API: each business connects its own ad accounts, Pages and Instagram accounts (or the client authorises through an invite link); actual campaigns, ad sets, ads, budgets and results read live from Meta.' },
-  { path: '/campaigns', label: 'Campaigns', group: 'Marketing', stage: 12, icon: '▲', summary: 'AI-prepared campaigns with audiences, placements, budgets, copy and creatives, validated before submission.' },
-  { path: '/approvals', label: 'Approvals', group: 'Marketing', stage: 12, icon: '✓', summary: 'Server-enforced approval of every publish, budget, targeting, pause or delete action — only the exact approved change runs.' },
+  { path: '/campaigns', label: 'Campaigns', group: 'Marketing', stage: 12, ready: true, icon: '▲', summary: 'Campaigns prepared from strategies and the studios\' creatives: objective, audience with Meta interests, placements, budget and schedule, copy and creatives, with a preview and validation against the linked ad account before submission.' },
+  { path: '/approvals', label: 'Approvals', group: 'Marketing', stage: 12, ready: true, icon: '✓', summary: 'Server-enforced approval of every publish, budget, targeting, pause or delete action — only the exact approved change runs.' },
   { path: '/analytics', label: 'Analytics', group: 'Marketing', stage: 13, icon: '▥', summary: 'Actual spend, reach, CTR, CPC, CPM, conversions and ROAS with AI optimisation and creative-fatigue insights.' },
 
   { path: '/activity', label: 'Activity Log', group: 'Workspace', stage: 1, ready: true, icon: '☰', summary: 'Audit trail of every significant action in this workspace.' },

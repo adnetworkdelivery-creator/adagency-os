@@ -4,9 +4,12 @@ import { markRenderFailed, renderVideo } from './render.ts';
 import { markProductionFailed, produceVideos } from './autoedit.ts';
 import { anthropicCall, type AiCall } from './creative.ts';
 import { markSpeechFailed, runSpeechTask } from './speech.ts';
+import { executeApproval, markApprovalFailed } from './campaigns.ts';
+import { graphClient, metaConfigFromEnv } from './meta.ts';
 
 let ai: AiCall | null | undefined;
 const workerAi = () => (ai === undefined ? (ai = anthropicCall()) : ai);
+const workerMeta = () => { const cfg = metaConfigFromEnv(); return cfg && { cfg, graph: graphClient(cfg) }; };
 
 // Postgres job queue: FOR UPDATE SKIP LOCKED lets several workers share it without Redis.
 const MAX_ATTEMPTS = 3;
@@ -15,12 +18,14 @@ const handlers: Record<string, (db: Db, orgId: string, payload: any) => Promise<
   'video.render': (db, orgId, p) => renderVideo(db, orgId, p.renderId),
   'video.produce': (db, orgId, p) => produceVideos(db, orgId, p.productionId, workerAi()),
   'speech.run': (db, orgId, p) => runSpeechTask(db, orgId, p.taskId),
+  'approval.execute': (db, orgId, p) => executeApproval(db, orgId, p.approvalId, workerMeta()),
 };
 const onFinalFailure: Record<string, (db: Db, orgId: string, payload: any, error: string) => Promise<void>> = {
   'media.process': (db, orgId, p) => markMediaFailed(db, orgId, p.mediaId, 'Processing failed. The file may be damaged; try "Process again" or re-export it.'),
   'video.render': (db, orgId, p, error) => markRenderFailed(db, orgId, p.renderId, error),
   'video.produce': (db, orgId, p, error) => markProductionFailed(db, orgId, p.productionId, error),
   'speech.run': (db, orgId, p, error) => markSpeechFailed(db, orgId, p.taskId, error),
+  'approval.execute': (db, orgId, p, error) => markApprovalFailed(db, orgId, p.approvalId, error),
 };
 
 /** Claims and runs one due job. Returns false when the queue is empty. */

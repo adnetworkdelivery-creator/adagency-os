@@ -34,7 +34,7 @@ AdAgency OS uses the official Meta Marketing API (Graph API v26.0 by default). M
 | `business_management` | See ad accounts owned through a Business Portfolio | 11 |
 | `pages_show_list`, `pages_read_engagement` | List the Facebook Pages ads run from | 11 |
 | `instagram_basic` | List the Instagram professional accounts linked to those Pages | 11 |
-| `ads_management` | Create, edit, pause campaigns, ad sets and ads after your approval | 12 (asked for then) |
+| `ads_management` | Create campaigns, change budgets, targeting and status, delete — each only after an admin approves that exact change | 12 |
 
 ## 3. Access levels, App Review and business verification
 
@@ -69,3 +69,12 @@ Meta changes these programmes from time to time. Check the current requirements 
   - A data-deletion request deletes everything stored for that Facebook user and returns a status link.
 
 Long-lived user tokens expire. For agencies running many clients, a **System User** token from the client's own Business Portfolio does not expire. This app does not support it yet. Reconnecting every ~60 days is the current approach, and the page shows the expiry date.
+
+## 5. Publishing and changes (Stage 12)
+
+- **Reconnect once.** Connections made before Stage 12 were read-only. Reconnect (or send the client a new invite) and allow managing ads; until then the Meta page says "Read-only" and publishing is blocked.
+- **Approvals.** Nothing is written to Meta from a button press. A request stores the exact Graph API calls and their SHA-256 fingerprint; a workspace admin or owner (`campaigns:approve`) approves that fingerprint; the worker sends exactly those calls once. Live changes (budget, status, targeting, delete) also re-read the object first and stop if Meta no longer shows what was approved.
+- **What publishing creates** (Graph API, in this order): ad images (`/act_{id}/adimages`) and videos (`/act_{id}/advideos`, waits for processing), the campaign **paused** with a campaign daily budget, the ad set (exact audience: `advantage_audience` off), creatives (`object_story_spec` with the Page and optional Instagram account), and the ads. The campaign is switched on only at the end, and only when the request said so; a failure part-way leaves a paused campaign that spends nothing.
+- **Objectives:** awareness (reach), traffic (link clicks), engagement, and website leads or sales (need your pixel / dataset ID). App promotion is not supported.
+- **Placements:** Advantage+ (default) or manual Facebook/Instagram feed, Stories and Reels. Messenger Stories is not offered (removed in v26).
+- **App Review** for `ads_management` needs a screencast of preparing a campaign, the approval screen and the result in Ads Manager.
