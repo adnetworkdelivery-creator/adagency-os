@@ -1,16 +1,17 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { openAsBlob } from 'node:fs';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { audit, withTenant, type Tx } from './db.ts';
 import type { Ctx } from './businesses.ts';
 import { HttpError } from './http.ts';
 
-// Meta Marketing API, read side. Each business has its own connection, authorised in Meta's own consent screen by whoever
+// Meta Marketing API. Each business has its own connection, authorised in Meta's own consent screen by whoever
 // owns the ad accounts (staff or the client through an invite link). Tokens live only on the server, encrypted.
 // A connection is shown as connected only after Meta confirms the token (debug_token) and the user (/me).
 
 export const GRAPH_VERSION = process.env.META_GRAPH_VERSION || 'v26.0';
-// Read-only for now; Stage 12 asks for ads_management when campaigns are created.
-export const SCOPES = ['ads_read', 'business_management', 'pages_show_list', 'pages_read_engagement', 'instagram_basic'];
+// ads_management creates and changes campaigns; every such change runs only after a server-side approval (campaigns.ts).
+export const SCOPES = ['ads_read', 'ads_management', 'business_management', 'pages_show_list', 'pages_read_engagement', 'instagram_basic'];
 const REQUIRED = ['ads_read'];
 const STAFF_LINK_MIN = 15, CLIENT_LINK_DAYS = 7;
 
@@ -19,8 +20,9 @@ export class MetaError extends Error {
   code: number;
   constructor(code: number, message: string) { super(message); this.code = code; }
 }
+export type MetaFile = { field: string; path: string; name: string; mime: string };
 /** One Graph API request. token = a user token (appsecret_proof is added) or undefined for app-level calls. */
-export type MetaGraph = (method: 'GET' | 'DELETE', path: string, params: Record<string, string>, token?: string) => Promise<any>;
+export type MetaGraph = (method: 'GET' | 'POST' | 'DELETE', path: string, params: Record<string, string>, token?: string, file?: MetaFile) => Promise<any>;
 
 export function metaConfigFromEnv(): MetaConfig | null {
   const { META_APP_ID: appId, META_APP_SECRET: appSecret, PUBLIC_URL: publicUrl, TOKEN_ENCRYPTION_KEY: k, META_CONFIG_ID: configId } = process.env;
@@ -31,10 +33,13 @@ export function metaConfigFromEnv(): MetaConfig | null {
 }
 
 export function graphClient(cfg: MetaConfig): MetaGraph {
-  return async (method, path, params, token) => {
+  return async (method, path, params, token, file) => {
     const q = new URLSearchParams(params);
     if (token) { q.set('access_token', token); q.set('appsecret_proof', createHmac('sha256', cfg.appSecret).update(token).digest('hex')); }
-    const res = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${path}?${q}`, { method, signal: AbortSignal.timeout(20000) });
+    let form: URLSearchParams | FormData | undefined;
+    if (method === 'POST' && file) { form = new FormData(); for (const [k, v] of q) form.set(k, v); form.set(file.field, await openAsBlob(file.path, { type: file.mime }), file.name); }
+    else if (method === 'POST') form = q;
+    const res = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${path}${form ? '' : `?${q}`}`, { method, body: form, signal: AbortSignal.timeout(file ? 600_000 : 30_000) });
     const body = await res.json().catch(() => null);
     if (!res.ok || body?.error) throw new MetaError(body?.error?.code ?? res.status, body?.error?.message ?? `Meta returned ${res.status}`);
     return body;
@@ -71,6 +76,7 @@ export function parseSignedRequest(signed: string, secret: string): { user_id: s
 // Currencies Meta bills in whole units (no cents): budgets come back in these units, others in 1/100.
 const NO_CENTS = new Set(['CLP', 'COP', 'CRC', 'HUF', 'ISK', 'IDR', 'JPY', 'KRW', 'PYG', 'TWD', 'VND']);
 export const budget = (v: string | undefined, currency: string) => (v ? Number(v) / (NO_CENTS.has(currency) ? 1 : 100) : null);
+export const toMinor = (v: number, currency: string) => Math.round(v * (NO_CENTS.has(currency) ? 1 : 100));
 const num = (v: unknown) => (v == null || v === '' ? null : Number(v));
 const action = (list: { action_type: string; value: string }[] | undefined, types: string[]) => {
   const hit = list?.filter((a) => types.includes(a.action_type)) ?? [];
@@ -105,7 +111,23 @@ function page(reply: FastifyReply, status: number, title: string, body: string) 
 </head><body><main><h2>${esc(title)}</h2>${body}</main></body></html>`);
 }
 
-type Conn = { id: string; meta_user_id: string; token_enc: string | null; status: string; token_expires_at: Date | null };
+type Conn = { id: string; meta_user_id: string; token_enc: string | null; status: string; scopes: string[] };
+
+/** The business's decrypted token, or a clear error when it has none that works. */
+export async function liveToken(tx: Tx, businessId: string, cfg: MetaConfig) {
+  const conn: Conn | undefined = (await tx.query('SELECT id, meta_user_id, token_enc, status, scopes FROM meta_connections WHERE business_id = $1', [businessId])).rows[0];
+  if (!conn) throw new HttpError(409, 'This business has no Meta connection');
+  if (conn.status !== 'active' || !conn.token_enc) throw new HttpError(409, 'The Meta connection is not active. Reconnect to restore access.');
+  return { token: decrypt(cfg.key, conn.token_enc), conn };
+}
+/** Meta error → what the user is told. 190 = token no longer valid (the caller marks the connection expired). */
+export function metaFailure(e: MetaError) {
+  if (e.code === 190) return new HttpError(409, 'Meta no longer accepts this connection (expired, password changed or access removed). Reconnect to restore access.');
+  if ([4, 17, 32, 613, 80000, 80004].includes(e.code)) return new HttpError(429, 'Meta is rate-limiting this ad account. Try again in a few minutes.');
+  return new HttpError(502, `Meta: ${e.message}`);
+}
+export const markExpired = (tx: Tx, connId: string, msg: string) =>
+  tx.query(`UPDATE meta_connections SET status = 'expired', last_error = $2, last_checked_at = now() WHERE id = $1`, [connId, msg.slice(0, 300)]);
 
 export async function metaRoutes(app: FastifyInstance, { db, requirePerm, tenant, cfg, graph }: Ctx & { cfg: MetaConfig | null; graph: MetaGraph | null }) {
   const need = () => { if (!cfg || !graph) throw new HttpError(503, 'Meta is not configured on this server (META_APP_ID, META_APP_SECRET, PUBLIC_URL, TOKEN_ENCRYPTION_KEY). See docs/META_SETUP.md.'); return { cfg, graph }; };
@@ -151,18 +173,11 @@ export async function metaRoutes(app: FastifyInstance, { db, requirePerm, tenant
 
   /** The business's live token, or a clear error. Meta's "invalid token" (190) marks the connection expired. */
   const withToken = async <T>(req: any, businessId: string, fn: (token: string, conn: Conn) => Promise<T>) => {
-    const { cfg } = need();
-    const conn: Conn | undefined = await tenant(req, async (tx) => (await tx.query('SELECT id, meta_user_id, token_enc, status, token_expires_at FROM meta_connections WHERE business_id = $1', [businessId])).rows[0]);
-    if (!conn) throw new HttpError(409, 'This business has no Meta connection');
-    if (conn.status !== 'active' || !conn.token_enc) throw new HttpError(409, 'The Meta connection is not active. Reconnect to restore access.');
-    try { return await fn(decrypt(cfg.key, conn.token_enc), conn); } catch (e) {
+    const { token, conn } = await tenant(req, (tx) => liveToken(tx, businessId, need().cfg));
+    try { return await fn(token, conn); } catch (e) {
       if (!(e instanceof MetaError)) throw e;
-      if (e.code === 190) {
-        await tenant(req, (tx) => tx.query(`UPDATE meta_connections SET status = 'expired', last_error = $2, last_checked_at = now() WHERE id = $1`, [conn.id, e.message.slice(0, 300)]));
-        throw new HttpError(409, 'Meta no longer accepts this connection (expired, password changed or access removed). Reconnect to restore access.');
-      }
-      if ([4, 17, 32, 613, 80000, 80004].includes(e.code)) throw new HttpError(429, 'Meta is rate-limiting this ad account. Try again in a few minutes.');
-      throw new HttpError(502, `Meta: ${e.message}`);
+      if (e.code === 190) await tenant(req, (tx) => markExpired(tx, conn.id, e.message));
+      throw metaFailure(e);
     }
   };
 
@@ -173,7 +188,7 @@ export async function metaRoutes(app: FastifyInstance, { db, requirePerm, tenant
       token_expires_at AS "expiresAt", connected_via AS "connectedVia", created_at AS "connectedAt" FROM meta_connections WHERE business_id = $1`, [id])).rows[0] ?? null;
     if (c && c.status === 'active' && c.expiresAt && new Date(c.expiresAt) < new Date()) c.status = 'expired';
     const assets = (await tx.query(`SELECT id, type, meta_id AS "metaId", name, details, linked, available FROM meta_assets WHERE business_id = $1 ORDER BY type, name`, [id])).rows;
-    return { configured: !!cfg, graphVersion: GRAPH_VERSION, scopes: SCOPES, connection: c && { ...c, missingScopes: REQUIRED.filter((s) => !c.scopes.includes(s)) }, assets };
+    return { configured: !!cfg, graphVersion: GRAPH_VERSION, scopes: SCOPES, connection: c && { ...c, missingScopes: REQUIRED.filter((s) => !c.scopes.includes(s)), canManage: c.scopes.includes('ads_management') }, assets };
   }));
 
   // ---------- start authorisation (staff now, or a link for the client) ----------
@@ -204,9 +219,9 @@ export async function metaRoutes(app: FastifyInstance, { db, requirePerm, tenant
     if (!r) return page(reply, 400, 'This link has expired', '<p>Ask your agency for a new authorisation link. Nothing was connected.</p>');
     const biz = await withTenant(db, r.org_id, async (tx) => (await tx.query('SELECT name FROM businesses WHERE id = $1', [r.business_id])).rows[0]?.name ?? '');
     const q = new URLSearchParams({ client_id: cfg.appId, redirect_uri: redirectUri(), state, response_type: 'code', ...(cfg.configId ? { config_id: cfg.configId } : { scope: SCOPES.join(',') }) });
-    return page(reply, 200, `Connect ${biz} to Meta`, `<p><b>${esc(r.org)}</b> asks for <b>read-only</b> access to the Meta advertising assets of <b>${esc(biz)}</b>, used only for this business:</p>
-<ul><li>View your ad accounts, campaigns, ad sets, ads, budgets and results (ads_read)</li><li>See the Business Manager, Pages and Instagram accounts you choose (business_management, pages_show_list, pages_read_engagement, instagram_basic)</li></ul>
-<p>Nothing is published or changed with this access. Meta shows you which accounts to share, and you can remove access at any time in your Facebook settings under Business Integrations.</p>
+    return page(reply, 200, `Connect ${biz} to Meta`, `<p><b>${esc(r.org)}</b> asks for access to the Meta advertising assets of <b>${esc(biz)}</b>, used only for this business:</p>
+<ul><li>View your ad accounts, campaigns, ad sets, ads, budgets and results (ads_read)</li><li>Create campaigns and change budgets, targeting and status (ads_management)</li><li>See the Business Manager, Pages and Instagram accounts you choose (business_management, pages_show_list, pages_read_engagement, instagram_basic)</li></ul>
+<p>Nothing is published or changed until a person with approval rights approves that exact change; only the approved change is sent. Meta shows you which accounts to share, and you can remove access at any time in your Facebook settings under Business Integrations.</p>
 <p><a class="btn" href="https://www.facebook.com/${GRAPH_VERSION}/dialog/oauth?${esc(q.toString())}">Continue with Facebook</a></p><small>Link valid until ${esc(new Date(r.expires_at).toUTCString())}.</small>`);
   });
 

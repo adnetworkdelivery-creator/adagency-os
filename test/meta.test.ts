@@ -83,7 +83,7 @@ test('staff connect: consent page, code exchange, verification, encrypted token,
   assert.equal(a.status, 200); assert.match(a.body.url, /^https:\/\/agency\.test\/api\/meta\/authorize\?state=/);
   const state = stateOf(a.body.url);
   const consent = await call('GET', `/api/meta/authorize?state=${state}`);
-  assert.equal(consent.status, 200); assert.match(consent.body, /read-only/); assert.match(consent.body, /Easy Buy/);
+  assert.equal(consent.status, 200); assert.match(consent.body, /approves that exact change/); assert.match(consent.body, /Easy Buy/);
   const fb = new URL(consent.body.match(/href="([^"]+)"/)[1].replace(/&#38;/g, '&'));
   assert.equal(fb.hostname, 'www.facebook.com'); assert.equal(fb.searchParams.get('client_id'), '111');
   assert.equal(fb.searchParams.get('redirect_uri'), 'https://agency.test/api/meta/callback'); assert.match(fb.searchParams.get('scope')!, /ads_read/);

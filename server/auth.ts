@@ -38,6 +38,7 @@ const PERMISSIONS = {
   'members:manage': 'admin',
   'workspace:update': 'admin',
   'meta:manage': 'admin', // connect, link assets, disconnect Meta accounts
+  'campaigns:approve': 'admin', // approve publishing and changes to live Meta campaigns
 } as const satisfies Record<string, Role>;
 
 export type Permission = keyof typeof PERMISSIONS;

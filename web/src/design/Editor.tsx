@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import Konva from 'konva';
 import { Transformer, Line } from 'react-konva';
 import { api, ApiError, uploadImage, type Asset, type Business, type Me, type Product } from '../api.ts';
@@ -207,6 +207,22 @@ function EditorInner({ me, design }: { me: Me; design: Design }) {
     a.click();
   };
   const maxMult = Math.max(1, Math.floor(8000 / Math.max(W, H)));
+  // The full-size image Meta campaigns use (the server cannot render the layer document itself).
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const [adMsg, setAdMsg] = useState(params.get('ads') ? 'Check the design, then click “Save for ads”.' : '');
+  const saveForAds = async () => {
+    setSelected([]); setGuides({}); setAdMsg('Saving…');
+    if (status !== 'saved') await save();
+    await document.fonts.ready;
+    await new Promise((r) => requestAnimationFrame(r));
+    try {
+      await api('PUT', `/designs/${design.id}/ad-image`, { image: snapshot(stageRef.current!, { mimeType: 'image/jpeg', quality: 0.92, pixelRatio: 1 / scale }) });
+      setAdMsg(`Saved for ads at ${new Date().toLocaleTimeString()}`);
+      const back = params.get('back');
+      if (back?.startsWith('/campaigns/')) navigate(back);
+    } catch (e) { setAdMsg((e as Error).message); }
+  };
 
   // ---- keyboard shortcuts
   useEffect(() => {
@@ -291,6 +307,8 @@ function EditorInner({ me, design }: { me: Me; design: Design }) {
           </div>
           <SafeZonePicker width={W} height={H} value={safeId} onChange={setSafeId} />
           {editable && <button className="btn" onClick={() => setAdapting(true)}>Adapt to platforms</button>}
+          {editable && <button className="btn" onClick={saveForAds} title="Store this design at full size for Meta campaigns">Save for ads</button>}
+          {adMsg && <small className="muted" role="status">{adMsg}</small>}
           <details className="menu">
             <summary className="btn primary">Export</summary>
             <div className="menu-list">

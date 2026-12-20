@@ -12,6 +12,9 @@ const VideoEditor = lazy(() => import('./video/Editor.tsx').then((m) => ({ defau
 const DesignEditor = lazy(() => import('./design/Editor.tsx').then((m) => ({ default: m.DesignEditor })));
 const AgentPage = lazy(() => import('./Strategist.tsx').then((m) => ({ default: m.AgentPage })));
 const MetaPage = lazy(() => import('./Meta.tsx').then((m) => ({ default: m.MetaPage })));
+const CampaignsPage = lazy(() => import('./Campaigns.tsx').then((m) => ({ default: m.CampaignsPage })));
+const CampaignEditor = lazy(() => import('./Campaigns.tsx').then((m) => ({ default: m.CampaignEditor })));
+const ApprovalsPage = lazy(() => import('./Campaigns.tsx').then((m) => ({ default: m.ApprovalsPage })));
 const StrategistPage = lazy(() => import('./Strategist.tsx').then((m) => ({ default: m.StrategistPage })));
 import type { Business } from './api.ts';
 
@@ -114,6 +117,9 @@ function Shell({ me, refresh }: { me: Me; refresh: () => void }) {
               <Route path="/agent" element={<AgentPage me={me} />} />
               <Route path="/strategist" element={<StrategistPage me={me} />} />
               <Route path="/meta" element={<MetaPage me={me} />} />
+              <Route path="/campaigns" element={<CampaignsPage me={me} />} />
+              <Route path="/campaigns/:id" element={<CampaignEditor me={me} />} />
+              <Route path="/approvals" element={<ApprovalsPage me={me} />} />
               {MODULES.filter((m) => !m.ready).map((m) => <Route key={m.path} path={m.path} element={<Planned m={m} />} />)}
               <Route path="*" element={<Page title="Not found"><p className="muted">This page does not exist.</p></Page>} />
             </Routes></Suspense>

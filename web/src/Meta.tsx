@@ -4,11 +4,12 @@ import { api, type Business, type Me } from './api.ts';
 import { Page, useActiveBusiness, useLoad } from './ui.tsx';
 
 // Stage 11: Meta connection per business and the actual campaign data it can read. Everything comes from Meta; nothing is estimated.
+// Stage 12: changes to live campaigns are requested here and run only after approval (server/campaigns.ts).
 
 type Asset = { id: string; type: 'ad_account' | 'page' | 'instagram'; metaId: string; name: string; details: Record<string, any>; linked: boolean; available: boolean };
 type Status = {
   configured: boolean; graphVersion: string; scopes: string[]; assets: Asset[];
-  connection: null | { metaUserName: string; scopes: string[]; missingScopes: string[]; status: 'active' | 'expired' | 'revoked' | 'error'; lastError: string | null;
+  connection: null | { metaUserName: string; scopes: string[]; missingScopes: string[]; canManage: boolean; status: 'active' | 'expired' | 'revoked' | 'error'; lastError: string | null;
     lastCheckedAt: string; expiresAt: string | null; connectedVia: 'staff' | 'client'; connectedAt: string };
 };
 type Metrics = { spend: number | null; reach: number | null; impressions: number | null; clicks: number | null; ctr: number | null; cpc: number | null; cpm: number | null;
@@ -65,8 +66,9 @@ export function MetaPage({ me }: { me: Me }) {
         {c ? <p className="small">Authorised by <b>{c.metaUserName}</b> ({c.connectedVia === 'client' ? 'the client, through an invite link' : 'a workspace admin'}) on {new Date(c.connectedAt).toLocaleDateString()} · last verified {new Date(c.lastCheckedAt).toLocaleString()}
           {c.expiresAt && <> · access expires {new Date(c.expiresAt).toLocaleDateString()}</>}<br />
           <span className="muted">Permissions granted: {c.scopes.join(', ') || 'none'}{c.missingScopes.length > 0 && <b> · missing {c.missingScopes.join(', ')}</b>}</span>
-          {c.lastError && <><br /><span className="error-text">{c.lastError}</span></>}</p>
-          : <p className="muted small">The owner of the ad accounts signs in with Facebook and chooses what to share. Access is read-only ({s.scopes.join(', ')}); publishing comes with campaign approvals in Stage 12.
+          {c.lastError && <><br /><span className="error-text">{c.lastError}</span></>}
+          {!c.canManage && <><br /><span className="warn-text">Read-only: this connection was made without ads_management, so campaigns cannot be published or changed. Reconnect and allow managing ads.</span></>}</p>
+          : <p className="muted small">The owner of the ad accounts signs in with Facebook and chooses what to share. Permissions asked: {s.scopes.join(', ')}. Nothing is published or changed without an approval in this platform.
             If the client owns the ad account, send them an invite link instead of using your own Facebook login.</p>}
         {invite && <div className="invite"><label>Send this link to the client (valid until {new Date(invite.expiresAt).toLocaleString()}, single use)
           <input readOnly value={invite.url} onFocus={(e) => e.currentTarget.select()} /></label>
@@ -88,7 +90,7 @@ export function MetaPage({ me }: { me: Me }) {
         {canManage && linked && <button className="btn primary" disabled={busy} onClick={() => run(async () => { await api('PUT', `/businesses/${b.id}/meta/assets`, { linked }); setLinked(null); }, 'Saved.')}>Save selection</button>}
       </div>}
 
-      {c?.status === 'active' && <Campaigns businessId={b.id} accounts={s.assets.filter((a) => a.type === 'ad_account' && a.linked && a.available)} />}
+      {c?.status === 'active' && <Campaigns businessId={b.id} accounts={s.assets.filter((a) => a.type === 'ad_account' && a.linked && a.available)} canChange={c.canManage && me.permissions.includes('business:write')} />}
     </Page>
   );
 }
@@ -97,7 +99,8 @@ export function MetaPage({ me }: { me: Me }) {
 const LEVEL_LABEL = { campaign: 'Campaigns', adset: 'Ad sets', ad: 'Ads' } as const;
 type Level = keyof typeof LEVEL_LABEL;
 
-function Campaigns({ businessId, accounts }: { businessId: string; accounts: Asset[] }) {
+function Campaigns({ businessId, accounts, canChange }: { businessId: string; accounts: Asset[]; canChange: boolean }) {
+  const [change, setChange] = useState<{ row: Row; kind: 'status' | 'budget' | 'targeting' | 'delete' } | null>(null);
   const [account, setAccount] = useState(accounts[0]?.id ?? '');
   const [range, setRange] = useState('last_7d');
   const [path, setPath] = useState<{ level: Level; parent?: string; name?: string }[]>([{ level: 'campaign' }]);
@@ -123,7 +126,7 @@ function Campaigns({ businessId, accounts }: { businessId: string; accounts: Ass
       {data.error && <div className="error">{data.error}</div>}
       {!data.data && !data.error && <p className="muted">Loading from Meta…</p>}
       {data.data && (data.data.rows.length === 0 ? <p className="muted">No {LEVEL_LABEL[cur.level].toLowerCase()} in this ad account.</p> : <div className="table-wrap"><table className="table meta-table">
-        <thead><tr><th>Name</th><th>Status</th>{cur.level === 'campaign' && <th>Objective</th>}{cur.level !== 'ad' && <th>Budget</th>}<th>Spend</th><th>Reach</th><th>Impressions</th><th>Clicks</th><th>CTR</th><th>CPC</th><th>CPM</th><th>Purchases</th><th>Leads</th><th>ROAS</th></tr></thead>
+        <thead><tr><th>Name</th><th>Status</th>{cur.level === 'campaign' && <th>Objective</th>}{cur.level !== 'ad' && <th>Budget</th>}<th>Spend</th><th>Reach</th><th>Impressions</th><th>Clicks</th><th>CTR</th><th>CPC</th><th>CPM</th><th>Purchases</th><th>Leads</th><th>ROAS</th>{canChange && cur.level !== 'ad' && <th>Request a change</th>}</tr></thead>
         <tbody>{data.data.rows.map((r) => { const m = r.metrics; return (
           <tr key={r.id}>
             <td>{next[cur.level] ? <button className="btn link" onClick={() => setPath([...path, { level: next[cur.level]!, parent: r.id, name: r.name }])}>{r.name}</button> : r.name}</td>
@@ -133,9 +136,47 @@ function Campaigns({ businessId, accounts }: { businessId: string; accounts: Ass
             <td>{money(m?.spend ?? null)}</td><td>{n(m?.reach ?? null)}</td><td>{n(m?.impressions ?? null)}</td><td>{n(m?.clicks ?? null)}</td>
             <td>{m?.ctr == null ? '—' : `${n(m.ctr, 2)} %`}</td><td>{money(m?.cpc ?? null)}</td><td>{money(m?.cpm ?? null)}</td>
             <td>{n(m?.purchases ?? null)}</td><td>{n(m?.leads ?? null)}</td><td>{m?.roas == null ? '—' : `${n(m.roas, 2)}×`}</td>
+            {canChange && cur.level !== 'ad' && <td className="meta-actions">
+              <button className="btn tiny" onClick={() => setChange({ row: r, kind: 'status' })}>{r.status === 'ACTIVE' ? 'Pause' : 'Start'}</button>
+              {r.dailyBudget != null && <button className="btn tiny" onClick={() => setChange({ row: r, kind: 'budget' })}>Budget</button>}
+              {cur.level === 'adset' && <button className="btn tiny" onClick={() => setChange({ row: r, kind: 'targeting' })}>Targeting</button>}
+              <button className="btn tiny ghost danger" onClick={() => setChange({ row: r, kind: 'delete' })}>Delete</button></td>}
           </tr>); })}</tbody>
       </table></div>)}
+      {change && <ChangeForm key={`${change.row.id}${change.kind}`} {...change} businessId={businessId} account={acc!.id} currency={cur$} onDone={() => setChange(null)} />}
       {data.data && <small className="muted">Actual figures reported by Meta for {RANGES[data.data.range].toLowerCase()} · fetched {new Date(data.data.fetchedAt).toLocaleTimeString()} (cached up to 5 minutes). “—” means Meta reported nothing for that metric. Conversions and ROAS appear only when the Meta pixel or Conversions API reports them.</small>}
+    </div>
+  );
+}
+
+/** A change to a live campaign or ad set becomes an approval request; the server reads the current settings from Meta. */
+function ChangeForm({ row, kind, businessId, account, currency, onDone }: { row: Row; kind: 'status' | 'budget' | 'targeting' | 'delete'; businessId: string; account: string; currency: string; onDone: () => void }) {
+  const [budget, setBudget] = useState(String(row.dailyBudget ?? ''));
+  const [t, setT] = useState({ countries: '', ageMin: 18, ageMax: 65, gender: 'all' });
+  const [res, setRes] = useState<{ ok?: boolean; err?: string }>({});
+  const target = row.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
+  const submit = async () => {
+    try {
+      await api('POST', `/businesses/${businessId}/approvals`, { kind, account, objectId: row.id,
+        ...(kind === 'status' ? { status: target } : kind === 'budget' ? { dailyBudget: Number(budget) } : kind === 'targeting' ? { targeting: { ...t, countries: [...new Set(t.countries.toUpperCase().split(/[^A-Z]+/).filter((x) => x.length === 2))] } } : {}) });
+      setRes({ ok: true });
+    } catch (e) { setRes({ err: (e as Error).message }); }
+  };
+  if (res.ok) return <div className="notice">Request created. An admin reviews current vs proposed settings on <Link to="/approvals">Approvals</Link>; nothing changes on Meta before that. <button className="btn ghost tiny" onClick={onDone}>Close</button></div>;
+  return (
+    <div className="meta-change">
+      <b>{row.name}:</b>
+      {kind === 'status' && <span>{target === 'PAUSED' ? 'Pause delivery' : 'Start delivery'}</span>}
+      {kind === 'budget' && <label>New daily budget ({currency})<input type="number" min="0" step="any" value={budget} onChange={(e) => setBudget(e.target.value)} /></label>}
+      {kind === 'targeting' && <>
+        <label>Countries<input placeholder="ZA, NA" value={t.countries} onChange={(e) => setT({ ...t, countries: e.target.value })} /></label>
+        <label>Ages<input type="number" min={18} max={65} value={t.ageMin} onChange={(e) => setT({ ...t, ageMin: Number(e.target.value) })} /></label>
+        <label>to<input type="number" min={18} max={65} value={t.ageMax} onChange={(e) => setT({ ...t, ageMax: Number(e.target.value) })} /></label>
+        <label>Gender<select value={t.gender} onChange={(e) => setT({ ...t, gender: e.target.value })}><option value="all">All</option><option value="female">Women</option><option value="male">Men</option></select></label></>}
+      {kind === 'delete' && <span className="warn-text">Delete permanently (cannot be undone)</span>}
+      <button className="btn primary" onClick={submit}>Request approval</button>
+      <button className="btn ghost" onClick={onDone}>Cancel</button>
+      {res.err && <span className="error-text">{res.err}</span>}
     </div>
   );
 }
