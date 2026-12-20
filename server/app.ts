@@ -17,6 +17,7 @@ import { mediaRoutes } from './media.ts';
 import { videoRoutes } from './videos.ts';
 import { cutoutAvailable } from './cutout.ts';
 import { designRoutes } from './designs.ts';
+import { strategistRoutes } from './strategist.ts';
 import { HttpError } from './http.ts';
 import { MAX_UPLOAD_BYTES } from './storage.ts';
 import { hashPassword, verifyPassword, DUMMY_HASH, newSessionToken, hashToken, can, permissionsFor, ROLE_RANK, type Role, type Permission } from './auth.ts';
@@ -265,6 +266,7 @@ export async function buildApp(db: Db, opts: { production?: boolean; logger?: bo
   await videoRoutes(app, { db, requirePerm, tenant });
   await productionRoutes(app, { db, requirePerm, tenant, ai });
   await speechRoutes(app, { db, requirePerm, tenant, ai });
+  await strategistRoutes(app, { db, requirePerm, tenant, ai });
 
   app.all('/api/*', async () => { throw new HttpError(404, 'Not found'); });
 

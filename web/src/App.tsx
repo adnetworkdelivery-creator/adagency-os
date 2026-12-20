@@ -10,6 +10,8 @@ const MediaLibrary = lazy(() => import('./Media.tsx').then((m) => ({ default: m.
 const VideoStudio = lazy(() => import('./video/Studio.tsx').then((m) => ({ default: m.VideoStudio })));
 const VideoEditor = lazy(() => import('./video/Editor.tsx').then((m) => ({ default: m.VideoEditor })));
 const DesignEditor = lazy(() => import('./design/Editor.tsx').then((m) => ({ default: m.DesignEditor })));
+const AgentPage = lazy(() => import('./Strategist.tsx').then((m) => ({ default: m.AgentPage })));
+const StrategistPage = lazy(() => import('./Strategist.tsx').then((m) => ({ default: m.StrategistPage })));
 import type { Business } from './api.ts';
 
 export function App() {
@@ -108,6 +110,8 @@ function Shell({ me, refresh }: { me: Me; refresh: () => void }) {
               <Route path="/studio/video" element={<VideoStudio me={me} />} />
               <Route path="/studio/video/:id" element={<VideoEditor me={me} />} />
               <Route path="/assets" element={<MediaLibrary me={me} />} />
+              <Route path="/agent" element={<AgentPage me={me} />} />
+              <Route path="/strategist" element={<StrategistPage me={me} />} />
               {MODULES.filter((m) => !m.ready).map((m) => <Route key={m.path} path={m.path} element={<Planned m={m} />} />)}
               <Route path="*" element={<Page title="Not found"><p className="muted">This page does not exist.</p></Page>} />
             </Routes></Suspense>

@@ -51,7 +51,7 @@ export const BACKGROUNDS = ['layout', 'spotlight', 'rays', 'circles', 'diagonal'
 export const BADGES = ['burst', 'circle', 'rounded', 'ribbon', 'none'] as const;
 
 const s = { type: 'string' } as const;
-const conceptSchema = {
+export const conceptSchema = {
   type: 'object', additionalProperties: false,
   required: ['name', 'rationale', 'layout', 'background', 'headline', 'subheadline', 'offer', 'cta', 'primary', 'accent', 'badge', 'uppercase'],
   properties: {

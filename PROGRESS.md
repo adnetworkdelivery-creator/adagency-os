@@ -161,8 +161,26 @@ Limits:
 - Platform specs are built in and need updating by hand when Meta, TikTok or YouTube change them. Nothing is uploaded to the platforms yet (Stage 11).
 - No ZIP "export everything" package; each design/render is downloaded on its own.
 
-## Next: Stage 10 — AI Marketing Strategist and central agent
-To be planned at approval: one instruction in (business, goal, budget), a strategy out — audience, angles, offers, copy and a creative plan using the design and video engines — with every AI cost shown and logged.
+## Stage 10 — AI Marketing Strategist and central agent ✅ (2026-12-20)
+Built:
+- **Shared business context** (`server/strategist.ts` `businessContext`): every AI request reads the business's saved profile, brand, preferences (objective, audience, ages, locations, budget, CTAs), active products with prices and offers, recent designs and videos, ready footage and earlier strategies, so nothing is re-explained. Both AI pages show what the AI knows and which profile fields are missing (the AI then lists its assumptions).
+- **AI Strategist** (`POST /api/businesses/:id/strategies`, one Anthropic call): one structured plan, shown by team role — Marketing Researcher (positioning, needs, differentiators, risks, from your data only), Audience Strategist (1–3 Meta-targetable audiences), Copywriter (angles, primary texts, headlines, descriptions, Meta CTA buttons), Creative Director (2–4 poster concepts and a video recommendation), Campaign Strategist (Meta objective, placements, budget note marked as an estimate, test plan, metrics to watch, assumptions). Plans are saved per business and listed on the Strategist page.
+- Model output is untrusted: enums and lengths are clamped and **any copy with a number that is not in the business data or the instruction is dropped** (invented discounts, "only 3 left", "90 % of buyers"), as in the poster and video planners.
+- **AI Agent** page: one instruction (plus optional product and objective) → strategy → editable posters saved in the Design Studio (layout engine, 1080×1350; adapt to other sizes with Stage 9) → a 15 s vertical video production from the business's ready clips and best-fitting music (Stage 7 engine). Created creatives are linked to the strategy. The remaining steps — prepare the Meta campaign, your approval, monitoring and optimisation — are shown as waiting for Stages 11–13; nothing is simulated.
+- Performance Analyst, Optimisation and Approval roles state plainly that there are no results yet: no forecasts, no sample data.
+- Migration 009 (`strategies`, row-level security per workspace and business). Cost of each call logged in `ai_requests` (shown on Integrations) and the activity log.
+
+Verified: 61/61 API tests (5 new, fake AI: sanitiser clamps ages, enums, placements and drops invented numbers while keeping the real price in any format; context sent from saved data including the previous strategy; cost and audit logged; outputs only link creatives of the same business; refusals/garbage store nothing; viewer 403, other workspace 404/empty, wrong-business product 400, unknown objective 400, no key 503); typecheck; build; browser run with a stubbed AI reply: "Create a new advertising campaign for this product" → strategy, 3 posters in the Design Studio, a promo video produced from the showroom clip, all linked on the Strategist page; no page errors.
+
+Limits:
+- Needs an Anthropic API key; about US$0.10–0.30 per strategy (Opus 5.5, ~6k in / ~4k out tokens). Without it the pages explain this and point to the free quick variations and rule-based video editing.
+- "Research" is reasoning over your own data — no web, competitor or market data (none is connected, and none is invented).
+- The number check is deliberately strict: true but derived figures (e.g. "save R2 000" computed from old and new price) are dropped unless they appear in the product's offer text.
+- "Previous approved creatives" are, for now, the latest saved designs and videos: formal approval arrives with Stage 12.
+- The agent's video is always 15 s vertical from up to 10 ready clips; use the Video Studio for other lengths or formats.
+
+## Next: Stage 11 — Meta Marketing API integration
+To be planned at approval: real OAuth connection per business (the client authorises their own ad account, Page and Instagram account), token stored encrypted on the server, connection verified before it is shown as connected; read ad accounts, Pages, Instagram accounts and existing campaigns.
 
 ## Outstanding stages
-10 AI strategist & agent · 11 Meta API · 12 Campaign manager & approvals · 13 Analytics · 14 Hardening & deploy
+11 Meta API · 12 Campaign manager & approvals · 13 Analytics · 14 Hardening & deploy

@@ -367,3 +367,22 @@ label.inline select, label.inline input[type=checkbox] { width: auto; }
 .placement-checks { display: block; margin-top: 2px; }
 .placement-checks .ok { color: var(--ok); }
 .warn { color: #f5b342; }
+
+/* ---------- Stage 10: AI strategist and agent ---------- */
+.context-card p { margin: 4px 0 0; }
+.agent-form textarea { width: 100%; }
+.agent-steps { list-style: none; padding: 12px 16px; display: grid; gap: 6px; }
+.agent-steps .step-mark { display: inline-block; width: 20px; }
+.agent-steps .step-done .step-mark { color: var(--ok); }
+.agent-steps .step-fail .step-mark, .agent-steps .step-fail small { color: #e5484d; }
+.agent-steps .step-later, .agent-steps .step-skip { color: var(--muted); }
+.strategist { display: grid; grid-template-columns: 260px 1fr; gap: 16px; align-items: start; }
+.strategy-list { display: grid; gap: 4px; padding: 8px; }
+.strategy-item { text-align: left; background: none; border: 1px solid transparent; border-radius: 8px; padding: 8px; color: inherit; display: grid; gap: 2px; cursor: pointer; }
+.strategy-item.active, .strategy-item:hover { background: var(--panel-2); border-color: var(--line); }
+.strategy { display: grid; gap: 12px; }
+.strategy .team-role h3 { margin: 0 0 8px; font-size: 14px; color: var(--accent); }
+.strategy ul { margin: 4px 0 8px; padding-left: 18px; }
+.strategy .audience { margin-bottom: 10px; }
+.cols3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+@media (max-width: 900px) { .strategist, .cols3 { grid-template-columns: 1fr; } }
