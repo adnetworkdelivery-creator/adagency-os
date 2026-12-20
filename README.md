@@ -53,7 +53,7 @@ CREATE DATABASE adagency OWNER adagency;
 | Service | Needed from | Cost |
 |---|---|---|
 | PostgreSQL, FFmpeg, Node hosting | now | Free software; a small VPS ~US$10–25/month (video processing wants 2+ CPU cores and disk for footage, roughly 1.5× the uploaded size) |
-| Anthropic API (AI art director, video editor, copy, strategy) | Stage 4 / 7 / 10 (optional) | Pay per use, **not included in Claude Pro**. Default model Claude Opus 5.5 ($4 / $20 per million input/output tokens): about US$0.05–0.15 per batch of concepts or per automatic video production; repeated concept briefs are cached free. Automatic video editing also works without it (built-in rules). Set `AI_MODEL` to change model |
+| Anthropic API (AI art director, video editor, copy, strategy) | Stage 4 / 7 / 10 (optional) | Pay per use, **not included in Claude Pro**. Default model Claude Opus 5.5 ($4 / $20 per million input/output tokens): about US$0.05–0.15 per batch of concepts or per automatic video production, about US$0.10–0.30 per marketing strategy (AI Strategist / Agent); repeated concept briefs are cached free. Automatic video editing also works without it (built-in rules). Set `AI_MODEL` to change model |
 | Background removal (ISNet, local) | Stage 4 | Free, runs on your server's CPU |
 | Voiceover, subtitles (Kokoro TTS, Whisper base, Silero VAD via sherpa-onnx, local) | Stage 8 | Free (Apache-2.0 / MIT), run on your server's CPU at roughly real time for voice and ~10× real time for transcription; ~340 MB of models, ~0.5 GB RAM while in use. The optional "Write script with AI" uses the Anthropic API (well under US$0.01 per script) |
 | AI image / video generation | not planned | Not needed for the stages so far; any paid provider would be costed and approved first |
