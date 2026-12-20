@@ -143,8 +143,26 @@ Limits:
 - Music under a new voiceover is not ducked automatically (it is in auto-edited videos); lower the music clip's volume in the inspector.
 - Sound effects come only from the business's own library; nothing is generated or downloaded.
 
-## Next: Stage 9 — Social media export and creative adaptation
-To be planned at approval: export presets per placement (Reels, Stories, Feed, TikTok, YouTube) with safe zones, one-click adaptation of a design or video to other formats, and file-spec checks against platform limits.
+## Stage 9 — Social media export and creative adaptation ✅ (2026-12-20)
+Built (all in the browser and existing renderers; free):
+- **Placement specs** (`shared/platforms.ts`): Facebook Feed, Instagram Feed, Instagram Stories, Instagram Reels, Facebook Reels, TikTok, YouTube Shorts, website/YouTube 16:9, website banner / link ad 1.91:1 and the 300×250 display ad — size, image/video, safe zone (areas covered by each app's buttons and captions), recommended maximum length and file-size limits. Shown as guidance: platforms change their specs.
+- **Adapt to platforms** (design and video editors): pick placements; one editable copy is made per canvas size (e.g. Reels, Stories, TikTok and Shorts share one 9:16 copy, using the strictest safe zone). The original is not changed.
+  - Designs: full-bleed backgrounds and photos stretch to the new canvas; other elements keep their relative position and scale by the geometric mean of the size change (text stays readable on very different shapes), stepping down only while text would collide, and are kept inside the safe zone. A warning names copies where text still overlaps.
+  - Videos: footage refits (relative boxes, cover crop); captions are re-wrapped to the new width and moved, with logos and overlays, out of the button areas; each copy can be rendered to MP4 at once. A warning names placements the video is too long for.
+- **Safe-zone guide**: a toggle in both editors shades the areas a chosen placement covers.
+- **Export checks**: every finished render lists the placements it is ready for, and why not for near misses (resolution, length, file size). Renders are H.264 High/AAC 192 kbps, CRF 20, fast-start MP4 at the full 1080p-class size; image export stays PNG/JPG at 1–3×.
+- Design list draws adapted copies from their document until they get a saved thumbnail.
+
+Verified: 56/56 API tests (4 new: a typical poster adapted to all 10 placements — background fills, every element in bounds and outside the safe zone, shapes kept, no new text collisions, readable text sizes; grouping by size with the strictest safe zone; video adaptation landscape → Reels with caption wrapped, words unchanged, moved above the buttons, logo kept visible, source untouched; render checks for aspect, resolution, length and size); typecheck; build; browser run: a square "Bold promo" poster adapted to four sizes and checked against the Stories safe zone, design list previews, a 16:9 video adapted to 4:5 and 9:16 with renders, the 9:16 render reported ready for Stories, Reels (both), TikTok and Shorts; no page errors.
+
+Limits:
+- Adaptation refits the existing layout; it does not redesign it. Very different shapes (vertical → banner) give a smaller, centred arrangement rather than a new two-column layout — review each copy; the overlap warning flags the worst cases. Re-running a layout (Layouts tab) on the copy gives a fresh layout for that size.
+- Video copies crop the footage to fill the new frame from its centre; pan the clip in the inspector if the subject is off-centre (no automatic subject tracking).
+- Platform specs are built in and need updating by hand when Meta, TikTok or YouTube change them. Nothing is uploaded to the platforms yet (Stage 11).
+- No ZIP "export everything" package; each design/render is downloaded on its own.
+
+## Next: Stage 10 — AI Marketing Strategist and central agent
+To be planned at approval: one instruction in (business, goal, budget), a strategy out — audience, angles, offers, copy and a creative plan using the design and video engines — with every AI cost shown and logged.
 
 ## Outstanding stages
-9 Format export · 10 AI strategist & agent · 11 Meta API · 12 Campaign manager & approvals · 13 Analytics · 14 Hardening & deploy
+10 AI strategist & agent · 11 Meta API · 12 Campaign manager & approvals · 13 Analytics · 14 Hardening & deploy

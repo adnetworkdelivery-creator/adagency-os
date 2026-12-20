@@ -5,6 +5,8 @@ import { FONTS, useLoad } from '../ui.tsx';
 import { fmtDur, type Media } from '../Media.tsx';
 import { Preview } from './preview.ts';
 import { AudioTools } from './AudioTools.tsx';
+import { AdaptDialog, PlacementChecks, SafeZone, SafeZonePicker, safeOf } from '../Platforms.tsx';
+import { adaptVideo, unionSafe } from '../../../shared/platforms.ts';
 import type { Video } from './Studio.tsx';
 import { clipEnd, clipLength, docDuration, FORMATS, MAX_DURATION, type AudioClip, type Box, type Clip, type TextClip, type Track, type VideoDoc, type VisualClip } from '../../../shared/timeline.ts';
 
@@ -35,6 +37,9 @@ function EditorBody({ video, canWrite }: { video: Video; canWrite: boolean }) {
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [pps, setPps] = useState(40); // timeline pixels per second
+  const [adapting, setAdapting] = useState(false);
+  const [renderCopies, setRenderCopies] = useState(true);
+  const [safeId, setSafeId] = useState('');
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'unsaved' | string>('saved');
   const docRef = useRef(doc); docRef.current = doc;
   const version = useRef(video.version);
@@ -198,6 +203,14 @@ function EditorBody({ video, canWrite }: { video: Video; canWrite: boolean }) {
 
   return (
     <div className="video-editor">
+      {adapting && <AdaptDialog kind="video" width={doc.width} height={doc.height} onClose={() => setAdapting(false)}
+        extra={<label className="row small"><input type="checkbox" checked={renderCopies} onChange={(e) => setRenderCopies(e.target.checked)} /> Render each copy to MP4 now</label>}
+        onAdapt={async (g) => {
+          const v = await api<{ id: string }>('POST', `/businesses/${video.businessId}/videos`, { name: `${name} · ${g.map((p) => p.label).join(', ')}`.slice(0, 120), document: adaptVideo(doc, g[0].width, g[0].height, unionSafe(g)) });
+          if (renderCopies) await api('POST', `/videos/${v.id}/render`);
+          const tooLong = g.filter((p) => p.maxSeconds && duration > p.maxSeconds + 0.5).map((p) => p.label);
+          return { href: `/studio/video/${v.id}`, warning: tooLong.length ? `longer than recommended for ${tooLong.join(', ')}` : undefined };
+        }} />}
       <div className="ve-head">
         <Link to="/studio/video" className="btn">← Videos</Link>
         <input className="ve-name" value={name} maxLength={120} disabled={!canWrite} onChange={(e) => setName(e.target.value)} aria-label="Video name" />
@@ -205,6 +218,7 @@ function EditorBody({ video, canWrite }: { video: Video; canWrite: boolean }) {
         {canWrite && <>
           <button className="btn" onClick={undo} disabled={!hist.current.past.length} title="Undo (Ctrl+Z)">↶</button>
           <button className="btn" onClick={redo} disabled={!hist.current.future.length} title="Redo (Ctrl+Shift+Z)">↷</button>
+          <button className="btn" onClick={() => setAdapting(true)} disabled={!duration}>Adapt to platforms</button>
           <button className="btn primary" onClick={startRender} disabled={!duration || rendering}>{rendering ? 'Rendering…' : 'Render MP4'}</button>
         </>}
       </div>
@@ -230,12 +244,16 @@ function EditorBody({ video, canWrite }: { video: Video; canWrite: boolean }) {
         </aside>}
 
         <div className="ve-stage">
-          <canvas ref={canvas} width={cw} height={ch} style={{ width: cw, height: ch }} onClick={toggle} aria-label="Video preview" />
+          <div className="ve-canvas" style={{ width: cw, height: ch }}>
+            <canvas ref={canvas} width={cw} height={ch} style={{ width: cw, height: ch }} onClick={toggle} aria-label="Video preview" />
+            {safeOf(safeId) && <SafeZone safe={safeOf(safeId)!} />}
+          </div>
           <div className="ve-transport">
             <button className="btn" onClick={() => seek(0)} aria-label="Go to start">⏮</button>
             <button className="btn primary" onClick={toggle} aria-label={playing ? 'Pause' : 'Play'}>{playing ? '❚❚' : '▶'}</button>
             <span className="mono">{fmtTime(time)} / {fmtTime(duration)}</span>
             <span className="muted small">{doc.width}×{doc.height}</span>
+            <SafeZonePicker width={doc.width} height={doc.height} value={safeId} onChange={setSafeId} />
           </div>
         </div>
 
@@ -507,6 +525,7 @@ function RenderList({ renders, onDelete, canWrite }: { renders: Render[]; onDele
       {renders.map((r) => (
         <div key={r.id} className="ve-render">
           <span>{new Date(r.createdAt).toLocaleString()} · {r.width}×{r.height} · {fmtDur(r.duration)}</span>
+          {r.status === 'ready' && <PlacementChecks r={r} />}
           {r.status === 'ready' ? <span className="row"><a className="btn tiny" href={`/api/renders/${r.id}/file`} target="_blank" rel="noreferrer">Play</a><a className="btn tiny" href={`/api/renders/${r.id}/file`} download>Download MP4</a>{canWrite && <button className="btn tiny ghost" onClick={() => onDelete(r)}>Delete</button>}</span>
             : r.status === 'failed' ? <span className="error small">{r.error} {canWrite && <button className="btn tiny ghost" onClick={() => onDelete(r)}>Remove</button>}</span>
               : <span className="row"><progress value={r.progress} max={1} /><span className="muted small">{r.status === 'queued' ? 'Waiting…' : `${Math.round(r.progress * 100)}%`}</span></span>}

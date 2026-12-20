@@ -33,7 +33,7 @@ export function DesignStudio({ me }: { me: Me }) {
       <div className="design-grid">
         {designs.data?.map((d) => (
           <div key={d.id} className="card design-card">
-            <Link to={`/studio/design/${d.id}`} className="design-thumb">{d.thumbnail ? <img src={d.thumbnail} alt="" /> : <span className="muted">No preview</span>}</Link>
+            <Link to={`/studio/design/${d.id}`} className="design-thumb">{d.thumbnail ? <img src={d.thumbnail} alt="" /> : d.document ? <DesignPreview doc={d.document} width={d.width} height={d.height} maxSize={180} /> : <span className="muted">No preview</span>}</Link>
             <div className="design-meta">
               <Link to={`/studio/design/${d.id}`}><b>{d.name}</b></Link>
               <small className="muted">{d.width}×{d.height} · {new Date(d.updatedAt).toLocaleDateString()}</small>
