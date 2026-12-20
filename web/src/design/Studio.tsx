@@ -135,7 +135,7 @@ function Variations({ business, product, W, H, busy, onOpen, onSaveAll }: {
   const photoId = cutout ? cutoutId : null;
   const docs = concepts.map((c) => ({ c, doc: buildConcept({ width: W, height: H, business, product, concept: c, productAssetId: photoId }) }));
   const size = Math.round(240 * Math.min(1, W / H));
-  const aiTitle = integ?.ai.configured ? 'Uses the Anthropic API: about $0.05–0.15 per batch. Repeating the same brief is free (cached).' : 'Set ANTHROPIC_API_KEY on the server to enable';
+  const aiTitle = integ?.ai.configured ? 'Uses the AI model set on the server. Repeating the same brief is free (cached).' : 'Set OLLAMA_URL (free) or ANTHROPIC_API_KEY on the server to enable';
 
   return (
     <div className="variations">
@@ -150,7 +150,7 @@ function Variations({ business, product, W, H, busy, onOpen, onSaveAll }: {
           <button className="btn primary" disabled={!!working || busy || !integ?.ai.configured} onClick={() => run(true)} title={aiTitle}>✦ Generate with AI</button>
         </div>
       </div>
-      {integ && !integ.ai.configured && <p className="muted small">AI concepts need an Anthropic API key on the server (pay per use, about $0.05–0.15 per batch). Quick variations work without it.</p>}
+      {integ && !integ.ai.configured && <p className="muted small">AI concepts need an AI model on the server: a free local one (OLLAMA_URL) or the Anthropic API (pay per use). Quick variations work without it.</p>}
       {working && <p className="muted">{working}</p>}
       {note && <p className="muted small" role="status">{note}
         {concepts[0] && concepts[0].rationale !== QUICK && <> · <button className="btn ghost tiny" disabled={!!working} onClick={() => run(true, true)}>Regenerate</button></>}</p>}

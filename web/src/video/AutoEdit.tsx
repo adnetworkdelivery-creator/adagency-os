@@ -140,7 +140,7 @@ function AutoEditForm({ business, onClose, onStarted }: { business: Business; on
         </div>
       </fieldset>
       <label className="check"><input type="checkbox" checked={aiOn && f.useAi} disabled={!aiOn} onChange={(e) => setF({ ...f, useAi: e.target.checked })} />
-        {aiOn ? 'Let AI choose the best shots and write the copy (Anthropic API, about $0.05–0.15 per production)' : 'AI is not configured: the built-in editing rules will be used (free). Set ANTHROPIC_API_KEY to enable AI planning.'}</label>
+        {aiOn ? 'Let AI choose the best shots and write the copy' : 'AI is not configured: the built-in editing rules will be used (free). Set OLLAMA_URL (free) or ANTHROPIC_API_KEY to enable AI planning.'}</label>
       <div className="row">
         <button className="btn primary" disabled={!chosen.length || !styles.length} onClick={submit}>Create {styles.length} version{styles.length === 1 ? '' : 's'}</button>
         <button className="btn" onClick={onClose}>Cancel</button>

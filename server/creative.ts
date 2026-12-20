@@ -16,14 +16,15 @@ import { creativeLearnings } from './analytics.ts';
 export type AiCall = (req: { system: string; content: Anthropic.Beta.BetaContentBlockParam[]; schema: Record<string, unknown> }) =>
   Promise<{ text: string; model: string; inputTokens: number; outputTokens: number; refused: boolean }>;
 
-export const AI_MODEL = process.env.AI_MODEL || 'claude-opus-5-5';
+export const AI_MODEL = process.env.AI_MODEL || (!process.env.ANTHROPIC_API_KEY && process.env.OLLAMA_URL ? 'qwen2.5:3b' : 'claude-opus-5-5');
 // USD per million tokens [input, output], Anthropic list prices.
 const PRICES: Record<string, [number, number]> = {
   'claude-opus-5-5': [4, 20], 'claude-opus-5': [5, 25], 'claude-opus-4-8': [5, 25],
   'claude-sonnet-5-5': [2, 10], 'claude-sonnet-5': [2, 10], 'claude-haiku-5-5': [0.1, 0.5],
 };
 export const costUsd = (model: string, input: number, output: number) => {
-  const [i, o] = PRICES[model] ?? PRICES['claude-opus-5-5'];
+  // Local (Ollama) models are free.
+  const [i, o] = PRICES[model] ?? (model.startsWith('claude') ? PRICES['claude-opus-5-5'] : [0, 0]);
   return (input * i + output * o) / 1e6;
 };
 
@@ -42,6 +43,24 @@ export function anthropicCall(): AiCall | null {
     // shortcut: priced at the serving model's rate; a declined first attempt is billed at the primary model's rate.
     return { text, model: r.model, inputTokens: u.input_tokens + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0),
       outputTokens: u.output_tokens, refused: r.stop_reason === 'refusal' };
+  };
+}
+
+// Free local model through Ollama (https://ollama.com), used when no Anthropic key is set.
+// shortcut: images are dropped (text-only model) and Node's fetch gives up after 5 min without a reply; use a vision model and a longer timeout if either matters.
+export function ollamaCall(): AiCall | null {
+  const url = process.env.OLLAMA_URL;
+  if (!url) return null;
+  return async ({ system, content, schema }) => {
+    const prompt = content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n\n');
+    const r = await fetch(`${url.replace(/\/$/, '')}/api/chat`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: AI_MODEL, stream: false, format: schema, options: { num_ctx: 8192 },
+        messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }] }),
+    });
+    if (!r.ok) throw new Error(`Ollama ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    const j = await r.json() as { model?: string; message?: { content?: string }; prompt_eval_count?: number; eval_count?: number };
+    return { text: j.message?.content ?? '', model: j.model ?? AI_MODEL, inputTokens: j.prompt_eval_count ?? 0, outputTokens: j.eval_count ?? 0, refused: false };
   };
 }
 

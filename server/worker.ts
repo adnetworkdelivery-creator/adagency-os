@@ -2,13 +2,13 @@ import type { Db } from './db.ts';
 import { markMediaFailed, processMedia } from './media.ts';
 import { markRenderFailed, renderVideo } from './render.ts';
 import { markProductionFailed, produceVideos } from './autoedit.ts';
-import { anthropicCall, type AiCall } from './creative.ts';
+import { anthropicCall, ollamaCall, type AiCall } from './creative.ts';
 import { markSpeechFailed, runSpeechTask } from './speech.ts';
 import { executeApproval, markApprovalFailed } from './campaigns.ts';
 import { graphClient, metaConfigFromEnv } from './meta.ts';
 
 let ai: AiCall | null | undefined;
-const workerAi = () => (ai === undefined ? (ai = anthropicCall()) : ai);
+const workerAi = () => (ai === undefined ? (ai = anthropicCall() ?? ollamaCall()) : ai);
 const workerMeta = () => { const cfg = metaConfigFromEnv(); return cfg && { cfg, graph: graphClient(cfg) }; };
 
 // Postgres job queue: FOR UPDATE SKIP LOCKED lets several workers share it without Redis.
