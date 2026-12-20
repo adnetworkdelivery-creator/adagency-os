@@ -12,6 +12,7 @@ import { type Db, withTenant, audit } from './db.ts';
 import { businessRoutes } from './businesses.ts';
 import { creativeRoutes, anthropicCall, AI_MODEL, type AiCall } from './creative.ts';
 import { mediaRoutes } from './media.ts';
+import { videoRoutes } from './videos.ts';
 import { cutoutAvailable } from './cutout.ts';
 import { designRoutes } from './designs.ts';
 import { HttpError } from './http.ts';
@@ -259,6 +260,7 @@ export async function buildApp(db: Db, opts: { production?: boolean; logger?: bo
   await designRoutes(app, { db, requirePerm, tenant });
   await creativeRoutes(app, { db, requirePerm, tenant, ai });
   await mediaRoutes(app, { db, requirePerm, tenant });
+  await videoRoutes(app, { db, requirePerm, tenant });
 
   app.all('/api/*', async () => { throw new HttpError(404, 'Not found'); });
 
