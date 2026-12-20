@@ -50,7 +50,7 @@ CREATE DATABASE adagency OWNER adagency;
 | Service | Needed from | Cost |
 |---|---|---|
 | PostgreSQL, FFmpeg, Node hosting | now | Free software; a small VPS ~US$10–25/month (video processing wants 2+ CPU cores and disk for footage, roughly 1.5× the uploaded size) |
-| Anthropic API (AI art director, copy, strategy) | Stage 4 / 10 (optional) | Pay per use, **not included in Claude Pro**. Default model Claude Opus 5.5 ($4 / $20 per million input/output tokens): about US$0.05–0.15 per batch of concepts; repeated briefs are cached free. Set `AI_MODEL` to change model |
+| Anthropic API (AI art director, video editor, copy, strategy) | Stage 4 / 7 / 10 (optional) | Pay per use, **not included in Claude Pro**. Default model Claude Opus 5.5 ($4 / $20 per million input/output tokens): about US$0.05–0.15 per batch of concepts or per automatic video production; repeated concept briefs are cached free. Automatic video editing also works without it (built-in rules). Set `AI_MODEL` to change model |
 | Background removal (ISNet, local) | Stage 4 | Free, runs on your server's CPU |
 | AI image / video / voice generation | Stage 8 (optional) | Pay per use; provider chosen and costed at that stage |
 | Meta Marketing API | Stage 11 | Free API. Requires a Meta developer app, Business Verification and App Review for `ads_management`/`ads_read` (Advanced Access) to manage other businesses' accounts. Weeks of lead time — start early |

@@ -325,3 +325,27 @@ label.inline select, label.inline input[type=checkbox] { width: auto; }
 .ve-playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--danger); pointer-events: none; z-index: 3; }
 @media (max-width: 1100px) { .ve-main { grid-template-columns: 1fr; } .video-editor { height: auto; } }
 .ve-renders { border-top: none; margin: 0 0 8px; padding-top: 0; }
+
+/* Stage 7 — AI auto-edit */
+.auto-edit { margin-bottom: 28px; }
+.auto-edit h2 { margin: 0 0 12px; }
+.auto-form { display: grid; gap: 14px; }
+.auto-form fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 0; min-width: 0; }
+.auto-form legend { color: var(--muted); font-size: 13px; padding: 0 4px; }
+.clip-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.clip-option { display: grid; grid-template-columns: auto 64px 1fr; gap: 8px; align-items: center; padding: 6px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); cursor: pointer; }
+.clip-option.on { border-color: var(--accent); }
+.clip-option input { width: auto; }
+.clip-option img { width: 64px; height: 40px; object-fit: cover; border-radius: 4px; background: #000; }
+.clip-option small { display: block; }
+.style-pick { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.production { display: grid; gap: 8px; }
+.production p { margin: 0; }
+.spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.versions { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; align-items: start; }
+.version { display: grid; gap: 4px; }
+.version-media { position: relative; max-height: 420px; width: 100%; background: #000; border-radius: 8px; overflow: hidden; display: grid; place-items: center; }
+.version-media img, .version-media video { width: 100%; height: 100%; object-fit: cover; }
+.version-media video { object-fit: contain; }
+.version-badge { position: absolute; left: 8px; top: 8px; background: rgba(0,0,0,.75); font-size: 12px; padding: 2px 8px; border-radius: 99px; }

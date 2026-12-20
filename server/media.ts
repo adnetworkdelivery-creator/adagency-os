@@ -54,7 +54,7 @@ export async function probe(path: string): Promise<Probe | null> {
 }
 
 // ---------------------------------------------------------------- processing (run by the worker)
-const ffmpeg = (args: string[], timeoutMs: number) => run('ffmpeg', ['-hide_banner', '-nostdin', '-y', '-threads', THREADS, ...args], { timeout: timeoutMs, maxBuffer: 64 << 20 });
+export const ffmpeg = (args: string[], timeoutMs: number) => run('ffmpeg', ['-hide_banner', '-nostdin', '-y', '-threads', THREADS, ...args], { timeout: timeoutMs, maxBuffer: 64 << 20 });
 
 /** Cut times (seconds) where the picture changes sharply; the base for AI scene selection in Stage 7. */
 async function detectScenes(path: string, timeoutMs: number) {

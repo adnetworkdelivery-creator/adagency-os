@@ -1,16 +1,23 @@
 import type { Db } from './db.ts';
 import { markMediaFailed, processMedia } from './media.ts';
 import { markRenderFailed, renderVideo } from './render.ts';
+import { markProductionFailed, produceVideos } from './autoedit.ts';
+import { anthropicCall, type AiCall } from './creative.ts';
+
+let ai: AiCall | null | undefined;
+const workerAi = () => (ai === undefined ? (ai = anthropicCall()) : ai);
 
 // Postgres job queue: FOR UPDATE SKIP LOCKED lets several workers share it without Redis.
 const MAX_ATTEMPTS = 3;
 const handlers: Record<string, (db: Db, orgId: string, payload: any) => Promise<void>> = {
   'media.process': (db, orgId, p) => processMedia(db, orgId, p.mediaId),
   'video.render': (db, orgId, p) => renderVideo(db, orgId, p.renderId),
+  'video.produce': (db, orgId, p) => produceVideos(db, orgId, p.productionId, workerAi()),
 };
 const onFinalFailure: Record<string, (db: Db, orgId: string, payload: any, error: string) => Promise<void>> = {
   'media.process': (db, orgId, p) => markMediaFailed(db, orgId, p.mediaId, 'Processing failed. The file may be damaged; try "Process again" or re-export it.'),
   'video.render': (db, orgId, p, error) => markRenderFailed(db, orgId, p.renderId, error),
+  'video.produce': (db, orgId, p, error) => markProductionFailed(db, orgId, p.productionId, error),
 };
 
 /** Claims and runs one due job. Returns false when the queue is empty. */
