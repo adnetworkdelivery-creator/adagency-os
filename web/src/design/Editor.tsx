@@ -7,6 +7,8 @@ import { assetUrl, FONTS, useLoad } from '../ui.tsx';
 import { DesignStage, DesignPreview, useFonts, loadImage } from './render.tsx';
 import { type Design, type Doc, type Layer, FORMATS, newId, docFonts, contrastText } from './types.ts';
 import { ICONS } from './icons.ts';
+import { AdaptDialog, SafeZone, SafeZonePicker, safeOf } from '../Platforms.tsx';
+import { adaptLayers, newOverlaps, unionSafe } from '../../../shared/platforms.ts';
 import { LAYOUTS, productElements } from './layouts.ts';
 
 // ---------------------------------------------------------------- history (undo / redo)
@@ -53,6 +55,8 @@ function EditorInner({ me, design }: { me: Me; design: Design }) {
   const [tab, setTab] = useState<'add' | 'layers' | 'layouts'>('add');
   const [guides, setGuides] = useState<{ v?: number; h?: number }>({});
   const [zoom, setZoom] = useState<number | 'fit'>('fit');
+  const [adapting, setAdapting] = useState(false);
+  const [safeId, setSafeId] = useState('');
   const [box, setBox] = useState({ w: 800, h: 600 });
   const textRef = useRef<HTMLTextAreaElement>(null);
   const stageRef = useRef<Konva.Stage>(null);
@@ -266,6 +270,13 @@ function EditorInner({ me, design }: { me: Me; design: Design }) {
 
   return (
     <div className="editor">
+      {adapting && <AdaptDialog kind="image" width={W} height={H} onClose={() => setAdapting(false)} onAdapt={async (g) => {
+        const layers = adaptLayers(doc.layers, size, g[0], unionSafe(g));
+        const d = await api<{ id: string }>('POST', `/businesses/${design.businessId}/designs`, {
+          name: `${name} · ${g.map((p) => p.label).join(', ')}`.slice(0, 120), width: g[0].width, height: g[0].height, document: { ...doc, layers }, productId: design.productId });
+        const n = newOverlaps(doc.layers, layers);
+        return { href: `/studio/design/${d.id}`, warning: n ? `${n} text element${n > 1 ? 's' : ''} overlap: check the layout` : undefined };
+      }} />}
       <div className="editor-bar">
         <Link to="/studio/design" className="btn ghost" aria-label="Back to designs">←</Link>
         <input className="name-input" value={name} onChange={(e) => setName(e.target.value)} disabled={!editable} maxLength={120} aria-label="Design name" />
@@ -278,6 +289,8 @@ function EditorInner({ me, design }: { me: Me; design: Design }) {
             <button className="btn ghost" onClick={() => setZoom('fit')}>{Math.round(scale * 100)}%</button>
             <button className="btn ghost" onClick={() => setZoom(Math.min(4, scale * 1.25))} aria-label="Zoom in">+</button>
           </div>
+          <SafeZonePicker width={W} height={H} value={safeId} onChange={setSafeId} />
+          {editable && <button className="btn" onClick={() => setAdapting(true)}>Adapt to platforms</button>}
           <details className="menu">
             <summary className="btn primary">Export</summary>
             <div className="menu-list">
@@ -342,6 +355,7 @@ function EditorInner({ me, design }: { me: Me; design: Design }) {
 
         <div className="canvas-area" ref={areaRef} onMouseDown={(e) => { if (e.target === e.currentTarget) setSelected([]); }}>
           <div className="canvas-wrap" style={{ width: W * scale, height: H * scale }}>
+            {safeOf(safeId) && <SafeZone safe={safeOf(safeId)!} />}
             <DesignStage doc={doc} width={W} height={H} scale={scale} stageRef={stageRef} epoch={epoch} editable={editable}
               onBackground={() => setSelected([])}
               onLayerDown={(lid, e) => {
@@ -532,7 +546,7 @@ function CanvasProps({ doc, update, size, setSize, brandColors, assets }: {
         <Num label="Width" value={size.width} min={100} max={8000} onChange={(v) => setSize({ ...size, width: Math.round(v) })} />
         <Num label="Height" value={size.height} min={100} max={8000} onChange={(v) => setSize({ ...size, height: Math.round(v) })} />
       </div>
-      <small className="muted">Changing size keeps elements where they are. Automatic resizing for every platform comes in Stage 9.</small>
+      <small className="muted">Changing size keeps elements where they are. Use “Adapt to platforms” for resized copies with the layout refitted.</small>
     </Section>
     <Section title="Background">
       <div className="row toggles">{(['solid', 'linear', 'radial'] as const).map((t) => <button key={t} className={`btn ${bg.type === t ? 'on' : ''}`} onClick={() => setBg({ type: t, color2: bg.color2 ?? '#000000' })}>{t === 'solid' ? 'Solid' : t === 'linear' ? 'Gradient' : 'Radial'}</button>)}</div>

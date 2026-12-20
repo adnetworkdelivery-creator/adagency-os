@@ -354,3 +354,16 @@ label.inline select, label.inline input[type=checkbox] { width: auto; }
 .audio-tools { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
 .audio-tools h4 { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
 .audio-tools .tool-status { position: sticky; top: 0; z-index: 1; margin: 0; padding: 8px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; }
+
+/* Stage 9: platform adaptation and safe zones */
+.canvas-wrap, .ve-canvas { position: relative; }
+.safe-zone { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.safe-zone div { position: absolute; background: repeating-linear-gradient(45deg, #ff3ea533 0 8px, #ff3ea51a 8px 16px); outline: 1px dashed #ff3ea5aa; }
+.safe-picker { max-width: 220px; }
+.adapt-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; margin: 14px 0; }
+.adapt-item { display: flex; gap: 8px; align-items: flex-start; padding: 8px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.adapt-item small { display: block; margin-top: 2px; }
+.adapt-results { margin: 14px 0 0; padding-left: 18px; display: grid; gap: 6px; }
+.placement-checks { display: block; margin-top: 2px; }
+.placement-checks .ok { color: var(--ok); }
+.warn { color: #f5b342; }

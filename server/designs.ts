@@ -85,7 +85,7 @@ export async function designRoutes(app: FastifyInstance, { requirePerm, tenant }
 
   app.get('/api/businesses/:id/designs', { ...pre('business:read'), schema: idParams }, async (req) => {
     const { id } = req.params as { id: string };
-    return tenant(req, async (tx) => (await tx.query(`SELECT ${COLS}, thumbnail FROM designs WHERE business_id = $1 ORDER BY updated_at DESC`, [id])).rows);
+    return tenant(req, async (tx) => (await tx.query(`SELECT ${COLS}, thumbnail, CASE WHEN thumbnail IS NULL THEN document END AS document FROM designs WHERE business_id = $1 ORDER BY updated_at DESC`, [id])).rows);
   });
 
   app.post('/api/businesses/:id/designs', { ...pre('business:write'), bodyLimit: BIG, schema: { ...idParams, body: designBody(['name', 'width', 'height', 'document']) } }, async (req, reply) => {
