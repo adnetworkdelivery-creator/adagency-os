@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api, type Business, type Me } from '../api.ts';
 import { Page, useActiveBusiness, useLoad } from '../ui.tsx';
 import { fmtDur } from '../Media.tsx';
+import { AutoEdit } from './AutoEdit.tsx';
 import { blankVideo, docDuration, FORMATS, type VideoDoc } from '../../../shared/timeline.ts';
 
 export type Video = { id: string; businessId: string; name: string; version: number; document: VideoDoc; createdAt: string; updatedAt: string };
@@ -40,6 +41,8 @@ export function VideoStudio({ me }: { me: Me }) {
         <div className="row"><button className="btn primary" onClick={create}>Create and open editor</button><button className="btn" onClick={() => setCreating(false)}>Cancel</button></div>
         <p className="muted small">Clips come from the <Link to="/assets">Media Library</Link>; product photos and logos from the business profile. The format can be changed later.</p>
       </div>}
+      <AutoEdit business={business.data} canWrite={canWrite} onCreated={videos.reload} />
+      <h2>Videos</h2>
       {videos.data?.length === 0 && !creating && <div className="card empty">No videos yet for {business.data.name}.</div>}
       <div className="design-grid">
         {videos.data?.map((v) => {

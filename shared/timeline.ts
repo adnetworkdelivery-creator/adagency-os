@@ -81,3 +81,9 @@ export const blankVideo = (width: number, height: number): VideoDoc => ({
     { id: 'a1', kind: 'audio', muted: false, hidden: false, clips: [] },
   ],
 });
+
+/** Styles of the automatic editor (Stage 7); their editing rules live in server/autoedit.ts. */
+export const AUTO_STYLES = {
+  fast: 'Fast-paced sales', premium: 'Premium product', cinematic: 'Cinematic presentation',
+  promo: 'Promotion / discount', demo: 'Product demonstration', social: 'Short-form social',
+} as const;

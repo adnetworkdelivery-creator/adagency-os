@@ -9,7 +9,7 @@ export const MODULES: Module[] = [
   { path: '/products', label: 'Products & Services', group: 'Clients', stage: 2, ready: true, icon: '◫', summary: 'Product catalogue with prices, offers and photos, reused by every creative and campaign.' },
 
   { path: '/studio/design', label: 'Graphic Design Studio', group: 'Creative Studio', stage: 3, ready: true, icon: '◩', summary: 'Layer-based poster and ad editor with brand-aware AI layouts, editable text, price tags and high-resolution export.' },
-  { path: '/studio/video', label: 'Video Studio', group: 'Creative Studio', stage: 6, ready: true, icon: '▶', summary: 'Multi-track timeline editor: trim, split, arrange, text, transitions, colour, speed, music and audio mixing, undo/redo, live preview and FFmpeg MP4 rendering.' },
+  { path: '/studio/video', label: 'Video Studio', group: 'Creative Studio', stage: 6, ready: true, icon: '▶', summary: 'AI auto-edit turns raw clips into several styled ad versions cut to the beat; every version opens in the multi-track timeline editor and renders to MP4 with FFmpeg.' },
   { path: '/assets', label: 'Media Library', group: 'Creative Studio', stage: 5, ready: true, icon: '▤', summary: 'Raw video clips, product demos, testimonials, music, voice recordings and sound effects per business, with previews and scene detection.' },
 
   { path: '/strategist', label: 'AI Strategist', group: 'Marketing', stage: 10, icon: '◎', summary: 'Creative director, researcher, audience strategist, copywriter and performance analyst working from your data.' },

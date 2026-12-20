@@ -107,8 +107,26 @@ Limits:
 - Transitions are entrance effects of the incoming clip over what is beneath it on the same track (cross-fade needs the previous clip to end where the next starts); no keyframed motion paths yet.
 - Text has no outline/stroke style yet; captions are typed manually (automatic subtitles are Stage 8).
 
-## Next: Stage 7 — AI automatic video editing & production
-To be planned at approval: pick the best scenes from the Media Library (scene detection from Stage 5), build a timeline from a brief and the business's brand (hooks, pacing, captions, CTA end card), produce multiple versions, all fully editable in the Stage 6 editor.
+## Stage 7 — AI automatic video editing & production ✅ (2026-12-20)
+Built:
+- **Footage analysis** (`server/analyze.ts`, local FFmpeg, free, cached per file): splits each clip into shots at the scene cuts (long takes into ≤6 s pieces), measures motion, brightness and colour, and removes dead time (black or frozen frames, partial frames at cuts); finds where people are talking (silence detection) in testimonials and demos; finds the music's tempo and beat phase (onset envelope, autocorrelation, refined over the whole track so cuts stay on the beat for minutes; steady sound or noise is reported as "no beat").
+- **Automatic production** (`server/autoedit.ts`, job queue): the user picks clips, music, product, call to action, format, length and any of six styles — fast-paced sales, premium, cinematic, promotion/discount, product demonstration, short-form social — and writes an optional instruction. One version per style is made:
+  - **Planner**: with an Anthropic key, Claude sees a frame of every usable shot plus the brief and chooses shots, order and copy per style (one call for all versions). Without a key, or if the AI fails or declines, built-in editing rules do it (best shot opens, then source order). AI output is untrusted: unknown shots are dropped, copy with numbers that are not in the brief is replaced, and the price is always the product's real price.
+  - **Editing engine** (same for both): attention-grabbing opening, shot lengths in the style's rhythm snapped to the beat, music started on its first beat, reuse of later parts of long shots, slow motion for cinematic, style transitions and colour grade, animated hook and captions (product, benefit, price, offer) placed on cuts, logo in the corner, branded end card in the brand colour with product photo, logo, call to action and website; testimonial/demo sound kept with the music ducked under it.
+- Every version is an ordinary video: it opens in the Stage 6 timeline editor for manual changes, and renders to MP4.
+- **Video Studio → AI auto-edit**: the form, live progress (analysing → planning → building), notes when footage is short or the music has no beat, cost per production, and a side-by-side comparison of the versions with "Render all versions to compare", inline playback, edit, download and delete.
+
+Verified: 45/45 API tests (7 new: dead-time removal and shot boundaries, 120 BPM and beat phase within 40 ms on a click track and "no beat" on a steady tone, untrusted AI output (unknown shots, invented "50% off" and a fake price removed), request checks (viewer 403, AI not configured, clips of another business, audio as clip, unknown style), a rules production checked clip by clip (cuts on the beat, duration, brand background, logo, CTA on the end card, price, music on its first beat, ducking under the testimonial, no dead time used) and rendered to MP4, an AI production with a fake model (frames sent, real price in the brief, requested order, cost logged), and a clear failure for all-black footage); typecheck; build; browser run: upload two clips and a 128 BPM track, auto-edit three 9:16 versions, render all three, compare and open one in the editor; rendered frames checked (hook, price caption, end card), no page errors.
+
+Limits:
+- The automatic editor judges shots by picture statistics; only the AI planner actually "looks" at them (one frame per shot). Without a key the rules can pick a well-lit but boring shot.
+- It does not understand speech yet: testimonials are kept whole per shot, not cut by sentence (transcription arrives with subtitles in Stage 8).
+- No beat-synced effects beyond cuts (no zoom pulses or keyframed motion); visual effects are the style's grade, zoom and transitions.
+- Short footage gives shorter videos (a note says so) rather than repeating shots.
+- AI planning cost: about US$0.05–0.15 per production with Claude Opus 5.5 (frames are sent small); logged in the AI spend total.
+
+## Next: Stage 8 — AI voice, music and subtitles
+To be planned at approval: automatic subtitles (speech-to-text) placed on the timeline, optional AI voiceover in several voices and languages, background-music and sound-effect suggestions from the business's licensed library, with paid providers costed before they are used.
 
 ## Outstanding stages
-7 AI video editing · 8 Voice/music/subtitles · 9 Format export · 10 AI strategist & agent · 11 Meta API · 12 Campaign manager & approvals · 13 Analytics · 14 Hardening & deploy
+8 Voice/music/subtitles · 9 Format export · 10 AI strategist & agent · 11 Meta API · 12 Campaign manager & approvals · 13 Analytics · 14 Hardening & deploy

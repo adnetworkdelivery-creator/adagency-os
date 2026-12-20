@@ -45,7 +45,7 @@ const COLS = `id, business_id AS "businessId", name, version, document, created_
 const RENDER_COLS = `id, video_id AS "videoId", status, progress, error, duration_s::float8 AS duration, width, height, size_bytes::float8 AS "sizeBytes", created_at AS "createdAt", finished_at AS "finishedAt"`;
 
 /** Clips fit their track, sources belong to this business and trims stay inside the source. */
-async function validateDoc(tx: Tx, doc: VideoDoc, businessId: string) {
+export async function validateDoc(tx: Tx, doc: VideoDoc, businessId: string) {
   const clips = doc.tracks.flatMap((t) => t.clips.map((c) => ({ t, c })));
   if (new Set(clips.map(({ c }) => c.id)).size !== clips.length) throw new HttpError(400, 'Clip ids must be unique');
   if (docDuration(doc) > MAX_DURATION) throw new HttpError(400, `Videos are limited to ${MAX_DURATION / 60} minutes`);
