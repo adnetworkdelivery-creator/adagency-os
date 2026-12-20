@@ -12,7 +12,7 @@ import { type Db, withTenant, audit } from './db.ts';
 import { businessRoutes } from './businesses.ts';
 import { productionRoutes } from './autoedit.ts';
 import { speechRoutes } from './speech.ts';
-import { creativeRoutes, anthropicCall, AI_MODEL, type AiCall } from './creative.ts';
+import { creativeRoutes, anthropicCall, ollamaCall, AI_MODEL, type AiCall } from './creative.ts';
 import { mediaRoutes } from './media.ts';
 import { videoRoutes } from './videos.ts';
 import { cutoutAvailable } from './cutout.ts';
@@ -262,7 +262,7 @@ export async function buildApp(db: Db, opts: { production?: boolean; logger?: bo
        FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id ORDER BY a.id DESC LIMIT 100`)).rows);
   });
 
-  const ai = opts.ai === undefined ? anthropicCall() : opts.ai;
+  const ai = opts.ai === undefined ? anthropicCall() ?? ollamaCall() : opts.ai;
   const metaOpts = opts.meta === undefined ? (() => { const cfg = metaConfigFromEnv(); return cfg && { cfg, graph: graphClient(cfg) }; })() : opts.meta;
   const metaCfg = metaOpts?.cfg ?? null;
   // ---------- integrations status (truthful: nothing is reported connected unless verified) ----------

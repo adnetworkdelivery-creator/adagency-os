@@ -277,8 +277,8 @@ function Integrations() {
       {error && <div className="error">{error}</div>}
       {data && <div className="card"><ul className="status-list">
         <Status ok={data.ffmpeg.available} label="FFmpeg (local video rendering, free)" detail={data.ffmpeg.detail ?? 'Not installed'} />
-        <Status ok={data.ai.configured} label="AI art director (Anthropic API, pay-per-use)"
-          detail={data.ai.configured ? `${data.ai.model} · this month $${data.aiMonthUsd.toFixed(2)} (from our request log; your Anthropic invoice is authoritative)` : 'Not configured. Set ANTHROPIC_API_KEY on the server to enable AI concepts (about $0.05–0.15 per batch).'} />
+        <Status ok={data.ai.configured} label="AI art director"
+          detail={data.ai.configured ? `${data.ai.model} · this month $${data.aiMonthUsd.toFixed(2)} (from our request log; local models are free)` : 'Not configured. Set OLLAMA_URL (free, local) or ANTHROPIC_API_KEY (pay per use) on the server.'} />
         <Status ok={data.cutout.available} label="Background removal (local ISNet model, free)" detail={data.cutout.available ? 'Installed, runs on this server' : 'Model not downloaded. Run npm run models on the server (≈180 MB).'} />
         <Status ok={data.meta.configured} label="Meta Marketing API (official, OAuth)" detail={data.meta.configured ? `Meta app configured · ${data.meta.activeConnections} business${data.meta.activeConnections === 1 ? '' : 'es'} with a verified connection (connect each in Meta Ads Manager)` : 'Not configured. Set META_APP_ID, META_APP_SECRET, PUBLIC_URL and TOKEN_ENCRYPTION_KEY (see docs/META_SETUP.md).'} />
       </ul></div>}
