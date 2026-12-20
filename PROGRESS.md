@@ -223,7 +223,7 @@ Limits:
 - **Not tested against the real Meta API.** It is unreachable from the build environment and needs your Meta app. The first real connection is the true test.
 - **Clients' ad accounts need Meta approval first:** Advanced access, which means business verification and App Review. Until then, only people with a role on the Meta app can connect.
 - **Tokens:** user tokens last about 60 days, then the business reconnects. System-user tokens are not supported yet.
-- **Data:** live reads with a 5-minute cache. At most 100 objects per level and 1,000 shared assets. No history and no charts yet (Stage 13).
+- **Data:** live reads with a 5-minute cache. At most 100 objects per level and 1,000 shared assets. No history and no charts yet (added in Stage 13 on the Analytics page).
 
 ## Stage 12 — AI Meta campaign manager and approvals ✅ (2026-12-20)
 Built (`server/campaigns.ts`, `web/src/Campaigns.tsx`, migration 011; changes in `meta.ts`, `designs.ts`, the design editor, the Meta page and the agent):
@@ -271,8 +271,54 @@ Limits:
 - Approved changes run in the job worker (inside the server by default), usually within seconds of approval.
 - **Cost:** no AI calls in this stage; the Meta API is free. Ad spend is whatever you approve.
 
-## Next: Stage 13 — Analytics and optimisation
-To be planned at approval: store daily insight snapshots per business (actual spend, reach, impressions, CTR, CPC, CPM, conversions, ROAS) with charts and comparisons; AI optimisation suggestions and creative-fatigue signals, clearly marked as recommendations, each turning into an approval request rather than a direct change.
+## Stage 13 — Analytics and AI optimisation ✅ (2026-12-20)
+Built (`server/analytics.ts`, `web/src/Analytics.tsx`, migration 012; small changes in `meta.ts`, `campaigns.ts`, `strategist.ts`, `creative.ts`):
+- **Sync from Meta** (editors and admins; automatic once per visit when results are older than 6 hours):
+  - Daily ad-level and account-level insights for the chosen period plus the period before, with Meta's cursor paging.
+  - Age and gender breakdowns for the period.
+  - Stored per business in `insight_daily` (row-level security like every business table). A re-sync replaces the window, so corrected numbers do not linger.
+- **Analytics dashboard** (`/analytics`, also open to client logins for their own business):
+  - Spend, impressions, daily reach, clicks, CTR, CPC, CPM, conversions, cost per result and ROAS (only where Meta reports purchase value), each against the previous equal period.
+  - A daily chart of any metric, with a table view.
+  - Campaign, ad set and ad comparisons. Our own published ads link to the design or video they came from.
+  - Audience by age and gender, CSV export, and a printable client report.
+- **Findings** are rule-based and computed from actual numbers only. Each shows its evidence. Ads under 1,000 impressions are left out.
+  - Underperforming ads: spent at least twice the account's cost per result with no conversions, or CTR under half the median.
+  - Strong ads: CTR or ROAS at least 1.5× the account.
+  - Creative fatigue: CTR down 25 % or more, last 7 days against the 7 before, for ads running at least 14 days.
+  - Budget efficiency: an ad set's share of spend against its share of results, a gap of 25 points or more.
+  - Audience segments: poor or strong responders.
+  - Missing conversion tracking.
+- **Actions go through Approvals.** "Pause this ad" and "±20 % daily budget" create the same server-enforced approval requests as Stage 12. The approvals endpoint now accepts a percentage change (applied to the budget read from Meta) and ad-level pause, start and delete.
+- **Optional AI analyst** (Claude): summarises results and findings for the client, up to 5 priorities each marked *actual* or *estimate*, and creative ideas. Cached for a day and logged with its cost.
+- **Back to the Creative Studio:**
+  - The best and worst ads of the last 30 days, with actual metrics, are added to the AI strategist's and AI creative concepts' briefs.
+  - Fatigue and strong-ad findings link to the creative to edit or vary.
+
+Verified:
+- 82/82 API tests (5 new, fake Graph API):
+  - paging and re-sync replacing rows;
+  - totals and the previous period;
+  - zero conversions for tracked ads instead of "not reported";
+  - each finding type with its action;
+  - percentage budget and ad-pause approval requests, and a budget change on an ad refused;
+  - creative learnings;
+  - workspace isolation;
+  - the AI analyst answering 503 without a key.
+- Typecheck, build, and a browser run against a stubbed Graph API: publish a campaign → Analytics syncs automatically → KPI tiles, chart, findings, tables with the creative link → "pause this ad" and "+20 % budget" requests appear on Approvals → print view. No page errors.
+
+Limits:
+- **Not run against the real Insights API**, which is unreachable from here.
+- Meta reports in the ad account's time zone; the window is computed in UTC, so the edges can be off by a day.
+- Reach over a period is not additive, so the dashboard shows average daily reach. Meta's de-duplicated period reach is on the Meta Ads Manager page.
+- Frequency is not part of the fatigue check.
+- Conversions are purchases plus leads from the Pixel or Conversions API. Other events are not counted.
+- A sync reads at most 10,000 ad-day rows; enough for about 100 ads over 90 days.
+- No scheduled background sync: results refresh when someone opens the page or presses Sync.
+- **Cost:** the Meta API is free. The AI analyst is optional, at about US$0.02–0.05 a run with Claude Opus 5.5 (cached runs are free). Adding results to the strategist and creative briefs adds a few hundred input tokens, under US$0.002 a call.
+
+## Next: Stage 14 — Hardening and deploy
+To be planned at approval: security review, backups, monitoring, production configuration and deployment.
 
 ## Outstanding stages
-13 Analytics · 14 Hardening & deploy
+14 Hardening & deploy

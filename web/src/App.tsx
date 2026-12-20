@@ -15,6 +15,7 @@ const MetaPage = lazy(() => import('./Meta.tsx').then((m) => ({ default: m.MetaP
 const CampaignsPage = lazy(() => import('./Campaigns.tsx').then((m) => ({ default: m.CampaignsPage })));
 const CampaignEditor = lazy(() => import('./Campaigns.tsx').then((m) => ({ default: m.CampaignEditor })));
 const ApprovalsPage = lazy(() => import('./Campaigns.tsx').then((m) => ({ default: m.ApprovalsPage })));
+const AnalyticsPage = lazy(() => import('./Analytics.tsx').then((m) => ({ default: m.AnalyticsPage })));
 const StrategistPage = lazy(() => import('./Strategist.tsx').then((m) => ({ default: m.StrategistPage })));
 import type { Business } from './api.ts';
 
@@ -117,6 +118,7 @@ function Shell({ me, refresh }: { me: Me; refresh: () => void }) {
               <Route path="/agent" element={<AgentPage me={me} />} />
               <Route path="/strategist" element={<StrategistPage me={me} />} />
               <Route path="/meta" element={<MetaPage me={me} />} />
+              <Route path="/analytics" element={<AnalyticsPage me={me} />} />
               <Route path="/campaigns" element={<CampaignsPage me={me} />} />
               <Route path="/campaigns/:id" element={<CampaignEditor me={me} />} />
               <Route path="/approvals" element={<ApprovalsPage me={me} />} />
@@ -162,7 +164,7 @@ function TopBar({ me, refresh }: { me: Me; refresh: () => void }) {
   );
 }
 
-const CLIENT_PATHS = ['/', '/businesses', '/products', '/studio/design', '/studio/video', '/assets'];
+const CLIENT_PATHS = ['/', '/businesses', '/products', '/studio/design', '/studio/video', '/assets', '/analytics'];
 
 /** The business everything else works on; remembered per workspace. */
 function BusinessSwitch({ orgId }: { orgId: string }) {

@@ -30,7 +30,7 @@ AdAgency OS uses the official Meta Marketing API (Graph API v26.0 by default). M
 
 | Permission | Why | Stage |
 |---|---|---|
-| `ads_read` | Read ad accounts, campaigns, ad sets, ads, budgets and insights (spend, reach, clicks, conversions, ROAS) | 11 (required) |
+| `ads_read` | Read ad accounts, campaigns, ad sets, ads, budgets and insights (spend, reach, clicks, conversions, ROAS) | 11 (required), 13 (analytics sync) |
 | `business_management` | See ad accounts owned through a Business Portfolio | 11 |
 | `pages_show_list`, `pages_read_engagement` | List the Facebook Pages ads run from | 11 |
 | `instagram_basic` | List the Instagram professional accounts linked to those Pages | 11 |

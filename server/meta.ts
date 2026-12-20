@@ -128,6 +128,18 @@ export function metaFailure(e: MetaError) {
 }
 export const markExpired = (tx: Tx, connId: string, msg: string) =>
   tx.query(`UPDATE meta_connections SET status = 'expired', last_error = $2, last_checked_at = now() WHERE id = $1`, [connId, msg.slice(0, 300)]);
+/** Runs fn with the business's token; Meta errors become clear HTTP errors (and an invalid token marks the connection expired). */
+export function metaCaller(tenant: Ctx['tenant'], cfg: MetaConfig | null, graph: MetaGraph | null) {
+  return async <T>(req: any, businessId: string, fn: (token: string, graph: MetaGraph) => Promise<T>) => {
+    if (!cfg || !graph) throw new HttpError(503, 'Meta is not configured on this server. See docs/META_SETUP.md.');
+    const { token, conn } = await tenant(req, (tx) => liveToken(tx, businessId, cfg));
+    try { return await fn(token, graph); } catch (e) {
+      if (!(e instanceof MetaError)) throw e;
+      if (e.code === 190) await tenant(req, (tx) => markExpired(tx, conn.id, e.message));
+      throw metaFailure(e);
+    }
+  };
+}
 
 export async function metaRoutes(app: FastifyInstance, { db, requirePerm, tenant, cfg, graph }: Ctx & { cfg: MetaConfig | null; graph: MetaGraph | null }) {
   const need = () => { if (!cfg || !graph) throw new HttpError(503, 'Meta is not configured on this server (META_APP_ID, META_APP_SECRET, PUBLIC_URL, TOKEN_ENCRYPTION_KEY). See docs/META_SETUP.md.'); return { cfg, graph }; };

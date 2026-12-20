@@ -19,6 +19,7 @@ import { cutoutAvailable } from './cutout.ts';
 import { designRoutes } from './designs.ts';
 import { strategistRoutes } from './strategist.ts';
 import { campaignRoutes } from './campaigns.ts';
+import { analyticsRoutes } from './analytics.ts';
 import { metaRoutes, metaConfigFromEnv, graphClient, type MetaConfig, type MetaGraph } from './meta.ts';
 import { HttpError } from './http.ts';
 import { MAX_UPLOAD_BYTES } from './storage.ts';
@@ -277,6 +278,7 @@ export async function buildApp(db: Db, opts: { production?: boolean; logger?: bo
   await strategistRoutes(app, { db, requirePerm, tenant, ai });
   await metaRoutes(app, { db, requirePerm, tenant, cfg: metaCfg, graph: metaOpts?.graph ?? null });
   await campaignRoutes(app, { db, requirePerm, tenant, cfg: metaCfg, graph: metaOpts?.graph ?? null });
+  await analyticsRoutes(app, { db, requirePerm, tenant, cfg: metaCfg, graph: metaOpts?.graph ?? null, ai });
 
   app.all('/api/*', async () => { throw new HttpError(404, 'Not found'); });
 
