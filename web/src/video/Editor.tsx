@@ -4,6 +4,7 @@ import { api, ApiError, type Asset, type Business, type Me } from '../api.ts';
 import { FONTS, useLoad } from '../ui.tsx';
 import { fmtDur, type Media } from '../Media.tsx';
 import { Preview } from './preview.ts';
+import { AudioTools } from './AudioTools.tsx';
 import type { Video } from './Studio.tsx';
 import { clipEnd, clipLength, docDuration, FORMATS, MAX_DURATION, type AudioClip, type Box, type Clip, type TextClip, type Track, type VideoDoc, type VisualClip } from '../../../shared/timeline.ts';
 
@@ -42,7 +43,8 @@ function EditorBody({ video, canWrite }: { video: Video; canWrite: boolean }) {
   const preview = useRef<Preview | null>(null);
 
   const business = useLoad<Business>(`/businesses/${video.businessId}`).data;
-  const mediaList = useLoad<Media[]>(`/businesses/${video.businessId}/media`).data ?? [];
+  const mediaLoad = useLoad<Media[]>(`/businesses/${video.businessId}/media`);
+  const mediaList = mediaLoad.data ?? [];
   const assets = (useLoad<Asset[]>(`/businesses/${video.businessId}/assets`).data ?? []);
   const media = useMemo(() => new Map(mediaList.map((m) => [m.id, m])), [mediaList]);
   const duration = docDuration(doc);
@@ -241,7 +243,10 @@ function EditorBody({ video, canWrite }: { video: Video; canWrite: boolean }) {
           <RenderList renders={renders.data ?? []} onDelete={async (r) => { await api('DELETE', `/renders/${r.id}`).catch((e) => alert(e.message)); renders.reload(); }} canWrite={canWrite} />
           {sel ? <Inspector clip={sel.clip} media={sel.clip.type !== 'text' && sel.clip.type !== 'image' ? media.get(sel.clip.mediaId!) : undefined}
             disabled={!canWrite} onChange={(patch, key) => updateClip(sel.clip.id, patch, key)} onDelete={removeSelected} onDuplicate={duplicateSelected} onSplit={splitSelected} />
-            : <ProjectPanel doc={doc} disabled={!canWrite} onChange={(patch, key) => commit({ ...doc, ...patch }, { key })} />}
+            : <>
+              <ProjectPanel doc={doc} disabled={!canWrite} onChange={(patch, key) => commit({ ...doc, ...patch }, { key })} />
+              {canWrite && <AudioTools doc={doc} commit={commit} businessId={video.businessId} time={time} media={mediaList} reloadMedia={mediaLoad.reload} font={business?.brand?.bodyFont || business?.brand?.headingFont || 'Inter'} />}
+            </>}
         </aside>
       </div>
 

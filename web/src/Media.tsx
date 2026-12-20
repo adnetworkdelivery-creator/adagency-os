@@ -7,7 +7,7 @@ export type Media = {
   id: string; businessId: string; kind: 'video' | 'audio'; purpose: Purpose; title: string; filename: string; mime: string; sizeBytes: number;
   status: 'processing' | 'ready' | 'failed'; error: string | null; duration: number; width: number | null; height: number | null; fps: number | null;
   hasAudio: boolean; probe: { container?: string; videoCodec?: string | null; audioCodec?: string | null }; scenes: number[] | null;
-  hasPoster: boolean; hasProxy: boolean; licence: Licence | null; licenceNote: string | null; createdAt: string; peaks?: number[] | null;
+  hasPoster: boolean; hasProxy: boolean; licence: Licence | null; licenceNote: string | null; createdAt: string; peaks?: number[] | null; bpm: number | null;
 };
 type Purpose = 'clip' | 'product_demo' | 'testimonial' | 'music' | 'voiceover' | 'sound_effect' | 'other';
 type Licence = 'own' | 'licensed' | 'royalty_free';

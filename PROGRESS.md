@@ -125,8 +125,26 @@ Limits:
 - Short footage gives shorter videos (a note says so) rather than repeating shots.
 - AI planning cost: about US$0.05–0.15 per production with Claude Opus 5.5 (frames are sent small); logged in the AI spend total.
 
-## Next: Stage 8 — AI voice, music and subtitles
-To be planned at approval: automatic subtitles (speech-to-text) placed on the timeline, optional AI voiceover in several voices and languages, background-music and sound-effect suggestions from the business's licensed library, with paid providers costed before they are used.
+## Stage 8 — AI voice, music, subtitles and sound ✅ (2026-12-20)
+Built (all local and free; no audio leaves the server):
+- **Voiceover** (`server/speech.ts`, job queue): script (up to 2,000 characters) → Kokoro v1.0 voice → AAC file saved to the business's Media Library as a voiceover (licence "own", note naming the model) → placed on the timeline at the playhead. 15 voices in 7 languages: English (US ×4, UK ×2), Spanish, French, Italian, Brazilian Portuguese and Hindi, female and male; speed 0.8–1.2×. Optional **"Write script with AI"** (Claude, only with an API key): writes to the video's length at ~2.5 words/second from the business and product facts, never inventing prices or claims; cost logged.
+- **Automatic subtitles**: Silero VAD finds speech, Whisper (base, int8) transcribes it, cached per file and language. Language is auto-detected or chosen from 12. The editor maps the speech through each clip's trim and speed, keeps only the words inside the trim, splits it into short lines (≤32 characters, ≤3 s, at sentence ends and commas) and adds them as an editable text track in the brand font. Undo removes them; render burns them in. Muted tracks, music and sound effects are skipped.
+- **Music recommendations**: music tracks get their tempo measured when uploaded (Stage 7 beat detection). The auto-edit form ranks them for the chosen style's tempo (half/double time counts) and the video length, preselects the best and says why ("128 BPM fits 118–140 · long enough"). Music still must be marked owned, licensed or royalty-free on upload.
+- **Sound-effect suggestions**: one click places the library's own sound effects by title — swooshes on cuts and transitions, pops/hits on animated text — on a new audio track (undoable).
+- **Music and scene synchronisation**: cuts on the beat and music ducking under speech come from Stage 7; voiceovers and effects are placed relative to cuts and the playhead.
+- `npm run models:audio` downloads and checksums the models from the sherpa-onnx GitHub releases (~340 MB).
+
+Verified: 52/52 API tests (7 new: subtitle mapping through trim and 2× speed, cut words dropped, line length and timing, no overlaps, comma breaks, muted tracks skipped; music ranking by style and length; sound-effect placement; request checks (viewer 403, unknown voice, script too long, bad speed, unknown language, media of another business, another workspace's task 404, AI script 503 without a key); a real voiceover → saved as licensed media → transcribed back containing "air fryer" and "free delivery", cached; music tempo measured on upload (120 BPM); AI script with a fake model (word budget, cost logged)); all 15 voices synthesised and transcribed back in their language; typecheck; build; browser run: upload clips, music and effects, music recommendation shown, voiceover in a UK voice, subtitles, sound effects, autosave, render 1080×1920 MP4 with the subtitle burned in and the voice audible; no page errors.
+
+Limits:
+- Speed on this 2-core server: a voice takes about 1–2 s of CPU per second of speech (plus ~1–2 s to load a language); transcription runs ~10× real time. Jobs run one at a time per worker.
+- Whisper base is the small model: clear English is near perfect, Spanish/Portuguese mishear some words, Hindi comes out in Urdu script, Afrikaans is weak. Always proofread subtitles (they are ordinary editable text). A larger model (Whisper small, ~0.6 GB) can be swapped in later for better accuracy at ~3× the time.
+- No Afrikaans or Zulu voices exist in Kokoro; no voice cloning. Subtitle timing within a phrase is proportional to text length, not word-exact.
+- Music under a new voiceover is not ducked automatically (it is in auto-edited videos); lower the music clip's volume in the inspector.
+- Sound effects come only from the business's own library; nothing is generated or downloaded.
+
+## Next: Stage 9 — Social media export and creative adaptation
+To be planned at approval: export presets per placement (Reels, Stories, Feed, TikTok, YouTube) with safe zones, one-click adaptation of a design or video to other formats, and file-spec checks against platform limits.
 
 ## Outstanding stages
-8 Voice/music/subtitles · 9 Format export · 10 AI strategist & agent · 11 Meta API · 12 Campaign manager & approvals · 13 Analytics · 14 Hardening & deploy
+9 Format export · 10 AI strategist & agent · 11 Meta API · 12 Campaign manager & approvals · 13 Analytics · 14 Hardening & deploy

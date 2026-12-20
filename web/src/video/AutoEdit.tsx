@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { api, type Business, type Product } from '../api.ts';
 import { useLoad } from '../ui.tsx';
 import { fmtDur, type Media } from '../Media.tsx';
-import { AUTO_STYLES, docDuration, FORMATS, type VideoDoc } from '../../../shared/timeline.ts';
+import { AUTO_STYLES, docDuration, FORMATS, rankMusic, type VideoDoc } from '../../../shared/timeline.ts';
 
 type StyleId = keyof typeof AUTO_STYLES;
 type Version = { videoId: string; style: StyleId; name: string; rationale: string;
@@ -80,13 +80,16 @@ function AutoEditForm({ business, onClose, onStarted }: { business: Business; on
   const products = useLoad<Product[]>(`/businesses/${business.id}/products`).data;
   const aiOn = !!useLoad<{ ai: { configured: boolean } }>('/integrations').data?.ai.configured;
   const clips = media?.filter((m) => m.kind === 'video' && m.status === 'ready') ?? [];
-  const audio = media?.filter((m) => m.kind === 'audio' && m.status === 'ready' && m.hasAudio) ?? [];
+  const audio = media?.filter((m) => m.kind === 'audio' && m.status === 'ready' && m.hasAudio && m.purpose !== 'sound_effect') ?? [];
   const [f, setF] = useState({ name: `${business.name} ad`, instruction: '', duration: 30, format: 'story', musicId: '', productId: '', cta: '', useAi: true });
   const [picked, setPicked] = useState<string[] | null>(null);
   const [styles, setStyles] = useState<StyleId[]>(['fast', 'premium', 'social']);
   const [error, setError] = useState('');
   const chosen = picked ?? clips.map((m) => m.id);
-  const music = f.musicId || audio.find((m) => m.purpose === 'music')?.id || '';
+  // Music tracks ranked for the first style's tempo and the length; the best is preselected.
+  const ranked = rankMusic(audio.filter((m) => m.purpose === 'music'), styles[0] ?? 'fast', Number(f.duration));
+  const rank = new Map(ranked.map((r, i) => [r.id, { ...r, best: i === 0 }]));
+  const music = f.musicId || ranked[0]?.id || '';
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
   const submit = async () => {
@@ -112,7 +115,8 @@ function AutoEditForm({ business, onClose, onStarted }: { business: Business; on
         <label>Product (name, price and offer are shown as stated)<select value={f.productId} onChange={set('productId')}>
           <option value="">None</option>{products?.filter((p) => p.active).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <label>Music (cuts follow its beat)<select value={music || 'none'} onChange={set('musicId')}>
-          <option value="none">No music (keep the clips' own sound)</option>{audio.map((m) => <option key={m.id} value={m.id}>{m.title}{m.licence ? '' : ' (no licence recorded)'}</option>)}</select></label>
+          <option value="none">No music (keep the clips' own sound)</option>{[...audio].sort((a, b) => (rank.get(b.id)?.score ?? -1) - (rank.get(a.id)?.score ?? -1)).map((m) => <option key={m.id} value={m.id}>{rank.get(m.id)?.best ? '★ ' : ''}{m.title}{m.licence ? '' : ' (no licence recorded)'}</option>)}</select>
+          {rank.get(music) && <small className="muted">{rank.get(music)!.best ? 'Recommended for ' : 'For '}{AUTO_STYLES[styles[0] ?? 'fast']}: {rank.get(music)!.why}</small>}</label>
         <label>Call to action<input value={f.cta} maxLength={24} onChange={set('cta')} placeholder={business.adPreferences.ctas?.[0] ?? 'Shop now'} /></label>
       </div>
       <fieldset>

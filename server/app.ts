@@ -11,6 +11,7 @@ import multipart from '@fastify/multipart';
 import { type Db, withTenant, audit } from './db.ts';
 import { businessRoutes } from './businesses.ts';
 import { productionRoutes } from './autoedit.ts';
+import { speechRoutes } from './speech.ts';
 import { creativeRoutes, anthropicCall, AI_MODEL, type AiCall } from './creative.ts';
 import { mediaRoutes } from './media.ts';
 import { videoRoutes } from './videos.ts';
@@ -263,6 +264,7 @@ export async function buildApp(db: Db, opts: { production?: boolean; logger?: bo
   await mediaRoutes(app, { db, requirePerm, tenant });
   await videoRoutes(app, { db, requirePerm, tenant });
   await productionRoutes(app, { db, requirePerm, tenant, ai });
+  await speechRoutes(app, { db, requirePerm, tenant, ai });
 
   app.all('/api/*', async () => { throw new HttpError(404, 'Not found'); });
 

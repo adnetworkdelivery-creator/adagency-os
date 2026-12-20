@@ -7,6 +7,7 @@ import { audit, withTenant, type Db, type Tx } from './db.ts';
 import type { Permission } from './auth.ts';
 import type { Ctx } from './businesses.ts';
 import { HttpError } from './http.ts';
+import { analyzeAudio } from './analyze.ts';
 import { commitTemp, fileExists, removeFile, storagePath, streamToTemp } from './storage.ts';
 
 const run = promisify(execFile);
@@ -83,7 +84,7 @@ async function audioPeaks(path: string, buckets = 1000, timeoutMs = 120_000): Pr
 }
 
 export async function processMedia(db: Db, orgId: string, mediaId: string) {
-  const m = await withTenant(db, orgId, async (tx) => (await tx.query('SELECT id, kind, sha256, storage_key, duration_s, has_audio FROM media WHERE id = $1', [mediaId])).rows[0]);
+  const m = await withTenant(db, orgId, async (tx) => (await tx.query('SELECT id, kind, purpose, sha256, storage_key, duration_s, has_audio, analysis FROM media WHERE id = $1', [mediaId])).rows[0]);
   if (!m) return; // deleted before processing
   const src = storagePath(m.storage_key);
   const duration = Number(m.duration_s);
@@ -104,10 +105,12 @@ export async function processMedia(db: Db, orgId: string, mediaId: string) {
       await rename(tmp, storagePath(proxy));
     }
     Object.assign(result, { poster_key: poster, proxy_key: proxy, scenes: await detectScenes(storagePath(proxy), budget) });
+  } else if (m.purpose === 'music' && m.has_audio && m.analysis?.v !== 1) {
+    result.analysis = await analyzeAudio(src, budget); // tempo for music recommendations and beat-synced edits
   }
   await withTenant(db, orgId, (tx) => tx.query(
-    `UPDATE media SET status = 'ready', error = NULL, peaks = $2, scenes = $3, poster_key = coalesce($4, poster_key), proxy_key = coalesce($5, proxy_key) WHERE id = $1`,
-    [mediaId, JSON.stringify(result.peaks), result.scenes === undefined ? null : JSON.stringify(result.scenes), result.poster_key ?? null, result.proxy_key ?? null]));
+    `UPDATE media SET status = 'ready', error = NULL, peaks = $2, scenes = $3, poster_key = coalesce($4, poster_key), proxy_key = coalesce($5, proxy_key), analysis = coalesce($6, analysis) WHERE id = $1`,
+    [mediaId, JSON.stringify(result.peaks), result.scenes === undefined ? null : JSON.stringify(result.scenes), result.poster_key ?? null, result.proxy_key ?? null, result.analysis ?? null]));
 }
 
 export async function markMediaFailed(db: Db, orgId: string, mediaId: string, error: string) {
@@ -128,7 +131,8 @@ const idParams = { params: { type: 'object', properties: { id: uuid } } };
 
 const COLS = `id, business_id AS "businessId", kind, purpose, title, filename, mime, size_bytes::float8 AS "sizeBytes", status, error,
   duration_s::float8 AS "duration", width, height, fps::float8 AS fps, has_audio AS "hasAudio", probe, scenes,
-  poster_key IS NOT NULL AS "hasPoster", proxy_key IS NOT NULL AS "hasProxy", licence, licence_note AS "licenceNote", created_at AS "createdAt"`;
+  poster_key IS NOT NULL AS "hasPoster", proxy_key IS NOT NULL AS "hasProxy", licence, licence_note AS "licenceNote", created_at AS "createdAt",
+  (analysis->>'bpm')::float8 AS bpm`;
 
 function checkPurpose(kind: string, p: string, lic: unknown) {
   if (!(kind === 'video' ? VIDEO_PURPOSES : AUDIO_PURPOSES).includes(p))
