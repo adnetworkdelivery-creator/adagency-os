@@ -4,8 +4,8 @@ ARG NODE_VERSION=22.23.5
 # FFmpeg for media and renders, DejaVu as the fallback video font, curl/bzip2 for `npm run models` and models:audio.
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core curl bzip2 xz-utils ca-certificates tini \
   && rm -rf /var/lib/apt/lists/*
-# Node from nodejs.org, checked against its published SHA-256.
-RUN cd /tmp && f=node-v$NODE_VERSION-linux-x64.tar.xz \
+# Node from nodejs.org for this CPU (x64 or arm64, e.g. free ARM cloud servers), checked against its published SHA-256.
+RUN cd /tmp && f=node-v$NODE_VERSION-linux-$(dpkg --print-architecture | sed s/amd64/x64/).tar.xz \
   && curl -fsSLO https://nodejs.org/dist/v$NODE_VERSION/$f && curl -fsSL https://nodejs.org/dist/v$NODE_VERSION/SHASUMS256.txt | grep " $f\$" | sha256sum -c - \
   && tar -xJf $f -C /usr/local --strip-components=1 --exclude='*.md' --exclude=LICENSE && rm $f && node -v
 

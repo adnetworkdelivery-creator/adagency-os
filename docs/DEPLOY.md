@@ -3,6 +3,36 @@
 One Linux server with Docker runs the whole platform: Postgres, the app, a separate job worker and Caddy for HTTPS.
 Tested with Docker 29 and Compose v2 on Ubuntu 24.04.
 
+## Free option: Oracle Cloud Always Free + a free sslip.io address
+
+No domain to buy and no monthly bill. Everything is installed by `scripts/install.sh`.
+
+1. **Server.** Create an Oracle Cloud account and an *Always Free* VM:
+   - Shape **VM.Standard.A1.Flex (Ampere ARM)**, up to 4 OCPUs and 24 GB RAM. Ubuntu 24.04 image, boot volume 100 GB or more.
+   - Oracle asks for a card to verify you but does not charge for Always Free resources. ARM capacity is sometimes "out of capacity" in busy regions; retry later or pick another availability domain.
+   - Check Oracle's current free-tier terms yourself; they can change.
+2. **Firewall.** In the VM's subnet *Security List*, add ingress rules for TCP **80** and **443** from `0.0.0.0/0`. The install script opens them in the VM's own firewall too.
+3. **Install.** SSH in and run:
+   ```bash
+   git clone https://github.com/adnetworkdelivery-creator/adagency-os.git && cd adagency-os
+   sudo bash scripts/install.sh
+   ```
+   The script does the following:
+   - installs Docker;
+   - writes `.env` with random passwords and a token key;
+   - uses `<your-ip-with-dashes>.sslip.io` as the address (sslip.io maps that name to your IP, free and without sign-up);
+   - starts the stack and gets a Let's Encrypt certificate;
+   - schedules nightly backups;
+   - prints the live https address.
+4. Open the address and create the first account. Optional features (AI, Meta) are switched on by adding their keys to `.env`, then `sudo docker compose up -d`.
+
+**Notes**
+- The address changes if the server's public IP changes. Reserve the IP in Oracle (a free reserved public IP) to keep it.
+- To use your own name later, point its DNS at the server, change `DOMAIN` and `PUBLIC_URL` in `.env`, and run `sudo docker compose up -d`.
+- sslip.io shares Let's Encrypt's weekly certificate limit with all its users. If a certificate is refused, wait and re-run the script, or use a free DuckDNS name: `sudo bash scripts/install.sh yourname.duckdns.org`.
+- Meta App Review needs a privacy policy URL and works best with a stable domain; a cheap own domain (about US$10 a year) is worth it before applying.
+- Free servers are fine for trying the platform and for small agencies. Video renders on 4 ARM cores take longer than on a paid x64 server.
+
 ## 1. Server
 
 - **Size:** 4 vCPU, 8 GB RAM and 100 GB disk handle a small agency. Video renders and voice jobs are CPU-bound; add cores before anything else. Storage grows with uploaded clips and renders.
