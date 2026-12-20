@@ -10,6 +10,7 @@ Requires Node 22.18+ (runs TypeScript natively, no build step for the server), P
 npm install
 cp .env.example .env            # set DATABASE_URL (and optionally ANTHROPIC_API_KEY)
 npm run models                  # optional: downloads the ~180 MB background-removal model (Apache-2.0)
+npm run models:audio            # optional: ~340 MB of local speech models (voiceover + subtitles), checksummed
 npm run dev:api                 # API on :3000, applies migrations on start, runs media jobs
 npm run dev:web                 # UI on :5173 (proxies /api)
 # production: npm run build && NODE_ENV=production npm start   (serves UI + API on :3000)
@@ -39,6 +40,8 @@ CREATE DATABASE adagency OWNER adagency;
 
 **Roles.** `owner > admin > editor > viewer > client`, checked on the server from one permission map (`server/auth.ts`). A *client* is an external business owner: read-only and limited to the businesses granted to them — enforced by RLS too (`app.business_ids`). The UI only hides what the server already refuses.
 
+**Audio (Stage 8).** Voiceovers and subtitles are made locally in the job queue (`server/speech.ts`); no audio leaves the server. Music must be marked as owned, licensed or royalty-free on upload; music tracks get their tempo measured for recommendations.
+
 **Video (Stage 6).** Timelines are JSON documents (`shared/timeline.ts`) previewed on a canvas in the browser and rendered to MP4 by FFmpeg in the job queue. Text fonts are fetched once from Google Fonts into `FONT_DIR` (default `./fonts`, free).
 
 **Uploads.** Images are checked by their bytes (PNG/JPEG/WebP; SVG refused), max 10 MB, stored under `UPLOAD_DIR` (default `./uploads`), served only to members who can see that business.
@@ -52,6 +55,7 @@ CREATE DATABASE adagency OWNER adagency;
 | PostgreSQL, FFmpeg, Node hosting | now | Free software; a small VPS ~US$10–25/month (video processing wants 2+ CPU cores and disk for footage, roughly 1.5× the uploaded size) |
 | Anthropic API (AI art director, video editor, copy, strategy) | Stage 4 / 7 / 10 (optional) | Pay per use, **not included in Claude Pro**. Default model Claude Opus 5.5 ($4 / $20 per million input/output tokens): about US$0.05–0.15 per batch of concepts or per automatic video production; repeated concept briefs are cached free. Automatic video editing also works without it (built-in rules). Set `AI_MODEL` to change model |
 | Background removal (ISNet, local) | Stage 4 | Free, runs on your server's CPU |
-| AI image / video / voice generation | Stage 8 (optional) | Pay per use; provider chosen and costed at that stage |
+| Voiceover, subtitles (Kokoro TTS, Whisper base, Silero VAD via sherpa-onnx, local) | Stage 8 | Free (Apache-2.0 / MIT), run on your server's CPU at roughly real time for voice and ~10× real time for transcription; ~340 MB of models, ~0.5 GB RAM while in use. The optional "Write script with AI" uses the Anthropic API (well under US$0.01 per script) |
+| AI image / video generation | not planned | Not needed for the stages so far; any paid provider would be costed and approved first |
 | Meta Marketing API | Stage 11 | Free API. Requires a Meta developer app, Business Verification and App Review for `ads_management`/`ads_read` (Advanced Access) to manage other businesses' accounts. Weeks of lead time — start early |
 | Email (member invites, reports) | later | Free tiers exist (e.g. a transactional email provider) |
