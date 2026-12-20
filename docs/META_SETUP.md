@@ -1,0 +1,71 @@
+# Connecting Meta (Facebook and Instagram ads)
+
+AdAgency OS uses the official Meta Marketing API (Graph API v26.0 by default). Meta has to approve your app before it can be used with ad accounts you don't own. Meta charges nothing for the app or the API; you pay only for the ads you run.
+
+## 1. Create the Meta app (about 15 minutes)
+
+1. Go to <https://developers.facebook.com/apps> with the Facebook account that manages your agency's Business Portfolio (Business Manager), and create an app of type **Business**. Link it to your Business Portfolio.
+2. Add the products **Facebook Login for Business** and **Marketing API**.
+3. In **Facebook Login for Business → Settings**:
+   - Valid OAuth Redirect URIs: `https://YOUR-DOMAIN/api/meta/callback`
+   - Turn on *Enforce HTTPS* and *Strict mode for redirect URIs*.
+   - Optional: create a **Configuration** with the permissions below and the "User access token" type; put its id in `META_CONFIG_ID`. Without it, the app asks for the permission list directly.
+4. In **App settings → Basic**:
+   - Note the **App ID** and **App secret**.
+   - Add a Privacy Policy URL and Terms URL. Your own site's pages are needed for App Review.
+   - **Data deletion callback URL:** `https://YOUR-DOMAIN/api/meta/data-deletion`
+   - **Deauthorize callback URL** (under Facebook Login for Business → Settings): `https://YOUR-DOMAIN/api/meta/deauthorize`
+5. Set on the server, never in the browser:
+
+   ```
+   META_APP_ID=…
+   META_APP_SECRET=…
+   PUBLIC_URL=https://YOUR-DOMAIN
+   TOKEN_ENCRYPTION_KEY=$(openssl rand -base64 32)
+   ```
+
+   Restart the server. The Integrations page then shows "Meta app configured". `PUBLIC_URL` must be HTTPS and reachable by Meta. Keep `TOKEN_ENCRYPTION_KEY` safe: if it is lost or changed, every business must reconnect.
+
+## 2. Permissions the app asks for
+
+| Permission | Why | Stage |
+|---|---|---|
+| `ads_read` | Read ad accounts, campaigns, ad sets, ads, budgets and insights (spend, reach, clicks, conversions, ROAS) | 11 (required) |
+| `business_management` | See ad accounts owned through a Business Portfolio | 11 |
+| `pages_show_list`, `pages_read_engagement` | List the Facebook Pages ads run from | 11 |
+| `instagram_basic` | List the Instagram professional accounts linked to those Pages | 11 |
+| `ads_management` | Create, edit, pause campaigns, ad sets and ads after your approval | 12 (asked for then) |
+
+## 3. Access levels, App Review and business verification
+
+- **Development mode / Standard access.** The app works straight away for people with a role on the app (admins, developers, testers) and for ad accounts they manage. Use this to test with your own ad account.
+- **Advanced access** is needed to use the permissions with other people's accounts, which means your clients. To get it you need:
+  1. **Business verification** of your agency's Business Portfolio (company documents; Meta usually takes a few days).
+  2. **App Review** for each permission above. You submit a screencast of the connect flow and of where the data is shown, and explain the use. The consent page this app shows lists exactly what is read and why, which helps.
+  3. For the Marketing API, the **Ads Management Standard Access** feature. Meta grants it after enough successful API calls from your app with no errors, or on request.
+- Until then, connecting a client's ad account fails at Meta's consent screen, and the app will not show the client as connected.
+
+Meta changes these programmes from time to time. Check the current requirements in the App Dashboard → **App Review** and **Use cases**.
+
+## 4. How connections work here
+
+- **One connection per business.** A business is connected by whoever controls its ad accounts:
+  - **Staff:** an admin clicks *Connect with Facebook* on the Meta Ads Manager page.
+  - **Client:** the admin sends the client a single-use **invite link**, valid for 7 days. The client signs in to Facebook and chooses what to share; they need no AdAgency OS account.
+- **Isolation.** A connection is only ever used for the business it was made for. Connecting Easy Buy gives no access to any other business, even when the same Facebook person controls several.
+- **Verification.** The app stores the connection only after Meta confirms it:
+  - `debug_token` must report the token as valid for this app;
+  - `ads_read` must be granted;
+  - `/me` must answer.
+- **Tokens:**
+  - Long-lived user tokens (about 60 days) are kept encrypted with AES-256-GCM.
+  - Every call carries `appsecret_proof`.
+  - Tokens never reach the browser.
+  - When Meta rejects a token, the connection turns to "Expired — reconnect".
+- **Choosing accounts.** After connecting, tick which of the shared ad accounts, Pages and Instagram accounts this business uses. Only ticked accounts are read.
+- **Disconnecting:**
+  - Revokes the app's access at Meta (`DELETE /{user}/permissions`) and deletes the token and the account list.
+  - If someone removes the app in their Facebook settings, Meta calls the deauthorize URL and the token is deleted.
+  - A data-deletion request deletes everything stored for that Facebook user and returns a status link.
+
+Long-lived user tokens expire. For agencies running many clients, a **System User** token from the client's own Business Portfolio does not expire. This app does not support it yet. Reconnecting every ~60 days is the current approach, and the page shows the expiry date.

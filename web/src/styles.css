@@ -386,3 +386,15 @@ label.inline select, label.inline input[type=checkbox] { width: auto; }
 .strategy .audience { margin-bottom: 10px; }
 .cols3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 @media (max-width: 900px) { .strategist, .cols3 { grid-template-columns: 1fr; } }
+
+/* ---------- Stage 11: Meta Ads Manager ---------- */
+.pill-warn { color: var(--warn); border-color: #6b4e12; }
+.error-text { color: #e5484d; }
+.meta-conn p { margin: 8px 0 0; }
+.invite { display: flex; gap: 8px; align-items: end; margin-top: 10px; }
+.invite label { flex: 1; }
+.table-wrap { overflow-x: auto; }
+.meta-table td, .meta-table th { white-space: nowrap; text-align: right; }
+.meta-table td:first-child, .meta-table th:first-child, .meta-table td:nth-child(2), .meta-table th:nth-child(2) { text-align: left; }
+.meta-table .btn.link { padding: 0; }
+.meta-perf select { width: auto; }
