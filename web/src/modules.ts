@@ -10,7 +10,7 @@ export const MODULES: Module[] = [
 
   { path: '/studio/design', label: 'Graphic Design Studio', group: 'Creative Studio', stage: 3, ready: true, icon: '◩', summary: 'Layer-based poster and ad editor with brand-aware AI layouts, editable text, price tags and high-resolution export.' },
   { path: '/studio/video', label: 'Video Studio', group: 'Creative Studio', stage: 6, icon: '▶', summary: 'Multi-track timeline editor and AI automatic editing that turns raw clips into finished ad videos (FFmpeg rendering).' },
-  { path: '/assets', label: 'Asset Library', group: 'Creative Studio', stage: 5, icon: '▤', summary: 'Uploaded photos, clips, logos, music and every exported creative, per business.' },
+  { path: '/assets', label: 'Media Library', group: 'Creative Studio', stage: 5, ready: true, icon: '▤', summary: 'Raw video clips, product demos, testimonials, music, voice recordings and sound effects per business, with previews and scene detection.' },
 
   { path: '/strategist', label: 'AI Strategist', group: 'Marketing', stage: 10, icon: '◎', summary: 'Creative director, researcher, audience strategist, copywriter and performance analyst working from your data.' },
   { path: '/meta', label: 'Meta Ads Manager', group: 'Marketing', stage: 11, icon: '◈', summary: 'Real Meta Marketing API connection: ad accounts, Pages, Instagram accounts, campaigns, ad sets and ads.' },

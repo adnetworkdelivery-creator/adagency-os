@@ -72,8 +72,27 @@ Limits:
 - AI spend shown is our estimate from token counts; the Anthropic invoice is authoritative.
 - Minor: on the dark diagonal background the kicker text in the brand's primary colour can have low contrast.
 
-## Next: Stage 5 — Media upload & processing jobs
-To be planned at approval: large video/audio uploads (resumable), FFmpeg probing, thumbnails and waveforms, a background job queue (Postgres-based, no paid service), media library per business.
+## Stage 5 — Video upload & media management foundation ✅ (2026-12-20)
+Built:
+- `media` table (migration 005, business-scoped RLS) for video clips, product demos, testimonials, music, voice recordings and sound effects; images stay in the existing assets (logos, product photos).
+- Upload (`POST /api/businesses/:id/media`): streamed to disk while hashing (never held in memory), up to 2 GB / 30 min / 8K by default (`MAX_MEDIA_BYTES`, `MAX_MEDIA_SECONDS`). The real format is read with ffprobe; renamed or unsupported files and still images are refused. Content-addressed storage: an identical file is stored once.
+- **Audio rights**: music and sound effects cannot be saved without a licence declaration (own / licensed / royalty-free + optional source), enforced by the API and a database constraint.
+- **Job queue** (`jobs` table, `FOR UPDATE SKIP LOCKED`, no Redis): retries 3× with back-off, then marks the media failed with a clear message ("Process again" re-queues). Stale jobs from a crashed worker are picked up again. Runs inside the API process by default or as a separate process (`npm run worker`, `WORKER=off` on the API).
+- **Processing (FFmpeg, local, free)**: poster frame; browser-friendly H.264/AAC preview (short side ≤ 720 px, fast start), so iPhone HEVC/MOV and MKV play in any browser; **scene-cut detection** (the starting point for AI scene selection in Stage 7); audio waveform (1000 peaks) for video and audio.
+- Playback with HTTP Range (seeking without downloading the whole file); original download.
+- **Media Library** page: drag & drop multi-upload with per-file progress, purpose and licence per file, per-file errors; grid with posters, durations and processing status (auto-refresh); detail view with player, clickable waveform and scene chips that seek, metadata, rename / change purpose / licence, process again, delete. Clients see their granted businesses read-only.
+- Deleting removes the files once no other upload in the workspace uses them. All changes are audited.
+
+Verified: 32/32 API tests (7 new: content probing, purpose/licence rules, size limit with no temp files left, worker output incl. scene cut at the right second and 720×1280 proxy for a portrait clip, Range 206/416, client and outsider isolation, retry after failure, shared-file deletion); typecheck; build; browser run with a 1280×720 clip, an HEVC portrait .mov and an MP3 (upload errors, licence prompt, processing, playback of the HEVC clip through its proxy, scene seek, rename, delete), no page errors.
+
+Limits:
+- Uploads are not resumable: a dropped connection restarts that file (resumable uploads can be added if large uploads over mobile data matter).
+- Processing speed depends on the server CPU (the preview encode takes roughly real time or less for 1080p on 2 threads); one job at a time by default (`WORKER_CONCURRENCY`).
+- Disk: previews add roughly 20–50 % to the original size; there is no per-workspace storage quota yet. Files stay on local disk (S3-compatible storage when running more than one server).
+- Scene detection finds hard cuts only; choosing the *best* scenes is Stage 7 (AI).
+
+## Next: Stage 6 — Video timeline editor
+To be planned at approval: multi-track timeline (video, text, audio tracks) using the Media Library clips and the business's images, trim/split/rearrange/duplicate/delete, text and captions, transitions, speed, colour, crop and aspect ratio, music controls, undo/redo, preview playback and server-side FFmpeg rendering via the job queue.
 
 ## Outstanding stages
-5 Media upload & jobs · 6 Timeline editor · 7 AI video editing · 8 Voice/music/subtitles · 9 Format export · 10 AI strategist & agent · 11 Meta API · 12 Campaign manager & approvals · 13 Analytics · 14 Hardening & deploy
+6 Timeline editor · 7 AI video editing · 8 Voice/music/subtitles · 9 Format export · 10 AI strategist & agent · 11 Meta API · 12 Campaign manager & approvals · 13 Analytics · 14 Hardening & deploy

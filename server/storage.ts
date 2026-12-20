@@ -1,6 +1,8 @@
-import { createHash } from 'node:crypto';
-import { mkdir, writeFile, access, readFile } from 'node:fs/promises';
-import { createReadStream } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, writeFile, access, readFile, rename, unlink } from 'node:fs/promises';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { Transform, type Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { join, dirname } from 'node:path';
 
 // shortcut: local disk storage; switch to S3-compatible object storage when running more than one server.
@@ -27,3 +29,26 @@ export async function storeFile(orgId: string, buf: Buffer, ext: string) {
 
 export const readFileStream = (key: string) => createReadStream(join(root(), key));
 export const readFileBuffer = (key: string) => readFile(join(root(), key));
+
+export const storagePath = (key: string) => join(root(), key);
+export const fileExists = (key: string) => access(storagePath(key)).then(() => true, () => false);
+export const removeFile = (key: string) => unlink(storagePath(key)).catch((e) => { if (e.code !== 'ENOENT') throw e; });
+
+/** Streams an upload to a temp file while hashing it, so large videos never sit in memory. */
+export async function streamToTemp(input: Readable) {
+  const path = join(root(), 'tmp', randomUUID());
+  await mkdir(dirname(path), { recursive: true });
+  const hash = createHash('sha256');
+  let bytes = 0;
+  const tap = new Transform({ transform(chunk, _enc, cb) { hash.update(chunk); bytes += chunk.length; cb(null, chunk); } });
+  try { await pipeline(input, tap, createWriteStream(path)); } catch (e) { await unlink(path).catch(() => {}); throw e; }
+  return { path, bytes, sha256: hash.digest('hex') };
+}
+
+/** Moves a verified temp file to its content-addressed key (kept once if it already exists). */
+export async function commitTemp(tempPath: string, orgId: string, sha256: string, ext: string) {
+  const key = `${orgId}/${sha256}.${ext}`;
+  await mkdir(dirname(storagePath(key)), { recursive: true });
+  if (await fileExists(key)) await unlink(tempPath); else await rename(tempPath, storagePath(key));
+  return key;
+}

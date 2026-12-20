@@ -10,9 +10,10 @@ Requires Node 22.18+ (runs TypeScript natively, no build step for the server), P
 npm install
 cp .env.example .env            # set DATABASE_URL (and optionally ANTHROPIC_API_KEY)
 npm run models                  # optional: downloads the ~180 MB background-removal model (Apache-2.0)
-npm run dev:api                 # API on :3000, applies migrations on start
+npm run dev:api                 # API on :3000, applies migrations on start, runs media jobs
 npm run dev:web                 # UI on :5173 (proxies /api)
 # production: npm run build && NODE_ENV=production npm start   (serves UI + API on :3000)
+npm run worker                  # optional: media jobs in a separate process (set WORKER=off for the API)
 npm test                        # API tests against TEST_DATABASE_URL (the test DB is wiped)
 npm run typecheck
 ```
@@ -46,7 +47,7 @@ CREATE DATABASE adagency OWNER adagency;
 
 | Service | Needed from | Cost |
 |---|---|---|
-| PostgreSQL, FFmpeg, Node hosting | now | Free software; a small VPS ~US$10–25/month |
+| PostgreSQL, FFmpeg, Node hosting | now | Free software; a small VPS ~US$10–25/month (video processing wants 2+ CPU cores and disk for footage, roughly 1.5× the uploaded size) |
 | Anthropic API (AI art director, copy, strategy) | Stage 4 / 10 (optional) | Pay per use, **not included in Claude Pro**. Default model Claude Opus 5.5 ($4 / $20 per million input/output tokens): about US$0.05–0.15 per batch of concepts; repeated briefs are cached free. Set `AI_MODEL` to change model |
 | Background removal (ISNet, local) | Stage 4 | Free, runs on your server's CPU |
 | AI image / video / voice generation | Stage 8 (optional) | Pay per use; provider chosen and costed at that stage |

@@ -7,6 +7,7 @@
     "build": "vite build",
     "start": "node --env-file-if-exists=.env server/index.ts",
     "typecheck": "tsc --noEmit",
+    "worker": "node --env-file-if-exists=.env server/worker-main.ts",
     "dev:api": "node --env-file=.env --watch server/index.ts",
     "models": "mkdir -p models && curl -fL -o models/isnet-general-use.onnx https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx && echo '60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a  models/isnet-general-use.onnx' | sha256sum -c"
   },

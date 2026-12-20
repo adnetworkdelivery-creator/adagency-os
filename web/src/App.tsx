@@ -6,6 +6,7 @@ import { Page, Forbidden, useLoad, useActiveBusiness } from './ui.tsx';
 import { BusinessList, BusinessDetail, ActiveProducts } from './Businesses.tsx';
 // The design studio (Konva) loads only when opened.
 const DesignStudio = lazy(() => import('./design/Studio.tsx').then((m) => ({ default: m.DesignStudio })));
+const MediaLibrary = lazy(() => import('./Media.tsx').then((m) => ({ default: m.MediaLibrary })));
 const DesignEditor = lazy(() => import('./design/Editor.tsx').then((m) => ({ default: m.DesignEditor })));
 import type { Business } from './api.ts';
 
@@ -102,6 +103,7 @@ function Shell({ me, refresh }: { me: Me; refresh: () => void }) {
               <Route path="/products" element={<ActiveProducts me={me} />} />
               <Route path="/studio/design" element={<DesignStudio me={me} />} />
               <Route path="/studio/design/:id" element={<DesignEditor me={me} />} />
+              <Route path="/assets" element={<MediaLibrary me={me} />} />
               {MODULES.filter((m) => !m.ready).map((m) => <Route key={m.path} path={m.path} element={<Planned m={m} />} />)}
               <Route path="*" element={<Page title="Not found"><p className="muted">This page does not exist.</p></Page>} />
             </Routes></Suspense>
