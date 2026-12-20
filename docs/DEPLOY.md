@@ -33,6 +33,20 @@ No domain to buy and no monthly bill. Everything is installed by `scripts/instal
 - Meta App Review needs a privacy policy URL and works best with a stable domain; a cheap own domain (about US$10 a year) is worth it before applying.
 - Free servers are fine for trying the platform and for small agencies. Video renders on 4 ARM cores take longer than on a paid x64 server.
 
+## Free option on your own Windows PC: Docker Desktop + Tailscale Funnel
+
+No server and no card. The site is online only while the PC is on and awake, and speed depends on your home upload bandwidth.
+
+1. Get the code: on GitHub, open the repository, then **Code > Download ZIP** and unzip it (or `git clone` it).
+2. In that folder, open PowerShell and run:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1
+   ```
+   The first run installs Docker Desktop and Tailscale with `winget`, then stops: start Docker Desktop (restart Windows if it asks) and run the script again. It then signs you in to Tailscale (free personal plan), creates `.env` with random passwords, starts the stack without Caddy (`deploy/docker-compose.home.yml`), turns on Funnel, and prints your address, e.g. `https://desktop-name.your-tailnet.ts.net`. The first time, Tailscale may print a link to approve Funnel for your account.
+3. Set Windows to never sleep while you want the site online.
+
+Limits: Tailscale decides whether it passes the visitor's address on; if it does not, the login throttle counts all visitors together. The bash backup script is not scheduled on Windows; run `docker compose exec -T db pg_dump -U postgres -Fc adagency > backup.dump` yourself, and back up `.env`.
+
 ## 1. Server
 
 - **Size:** 4 vCPU, 8 GB RAM and 100 GB disk handle a small agency. Video renders and voice jobs are CPU-bound; add cores before anything else. Storage grows with uploaded clips and renders.

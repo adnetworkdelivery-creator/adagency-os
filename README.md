@@ -28,7 +28,7 @@ In production the server refuses to start with such a role.
 
 ## Deploy
 
-`docker compose up -d --build` runs Postgres, the app, a job worker and Caddy (automatic HTTPS) on one server. Steps, backups, restore, monitoring and measured performance: `docs/DEPLOY.md`. For a free server and address: `sudo bash scripts/install.sh` (see "Free option" there).
+`docker compose up -d --build` runs Postgres, the app, a job worker and Caddy (automatic HTTPS) on one server. Steps, backups, restore, monitoring and measured performance: `docs/DEPLOY.md`. For a free server and address: `sudo bash scripts/install.sh` (see "Free option" there), or on your own Windows PC with `scripts\\install-windows.ps1` (Tailscale Funnel).
 
 ## Architecture
 

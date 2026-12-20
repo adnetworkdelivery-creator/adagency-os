@@ -1,0 +1,7 @@
+# Home-PC overlay: Tailscale Funnel provides the public HTTPS address, so Caddy is not started
+# and the app listens only on this PC (127.0.0.1:3000) for Funnel to forward to. See docs/DEPLOY.md.
+services:
+  app:
+    ports: ["127.0.0.1:3000:3000"]
+  caddy:
+    profiles: ["caddy"]
