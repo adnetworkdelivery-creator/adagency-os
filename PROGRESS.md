@@ -179,8 +179,54 @@ Limits:
 - "Previous approved creatives" are, for now, the latest saved designs and videos: formal approval arrives with Stage 12.
 - The agent's video is always 15 s vertical from up to 10 ready clips; use the Video Studio for other lengths or formats.
 
-## Next: Stage 11 — Meta Marketing API integration
-To be planned at approval: real OAuth connection per business (the client authorises their own ad account, Page and Instagram account), token stored encrypted on the server, connection verified before it is shown as connected; read ad accounts, Pages, Instagram accounts and existing campaigns.
+## Stage 11 — Meta Marketing API integration ✅ (2026-12-20)
+Built (`server/meta.ts`, `web/src/Meta.tsx`, migration 010; official Graph/Marketing API, v26.0 by default):
+- **Connections are per business:**
+  - An admin connects with Facebook, or sends the client a single-use **invite link** (7 days). The client signs in to Facebook and chooses what to share, with no AdAgency OS account needed.
+  - Before the Facebook step, a consent page states exactly what is read and that nothing is published.
+  - A connection is only ever used for its own business.
+- **Verified before shown as connected:**
+  - Code exchange, then a long-lived token.
+  - `debug_token` must report the token as valid for this app, with `ads_read` granted.
+  - `/me` must answer.
+  - Refusals, wrong app, missing permission, forged, reused or expired links all connect nothing.
+- **Tokens:** AES-256-GCM encrypted at rest (`TOKEN_ENCRYPTION_KEY`), `appsecret_proof` on every call, never sent to the browser. Meta's invalid-token error marks the connection "Expired — reconnect".
+- **Permission monitoring:** granted permissions, expiry and last verification are shown; "Check now" re-verifies and refreshes the shared accounts.
+- **Assets:** ad accounts, Facebook Pages and Instagram professional accounts shared by the connection; admins tick which the business uses, and only ticked accounts are read.
+- **Actual data:**
+  - Campaigns, then ad sets, then ads (drill-down) with status, objective and budgets.
+  - Spend, reach, impressions, clicks, CTR, CPC, CPM, purchases, leads and ROAS for a chosen date range.
+  - Read live from Meta, cached up to 5 minutes. Metrics Meta doesn't report show "—", never 0.
+- **Disconnect** revokes the app's access at Meta and deletes the token and the account list. Meta's signed deauthorize and data-deletion callbacks are handled (HMAC-verified), with a deletion status page.
+- New permission `meta:manage` (admin and owner) for connecting, choosing accounts and disconnecting; reading is `business:read`.
+- Audit-logged: connected, client link created, accounts linked, disconnected, deauthorised and data deleted.
+- `docs/META_SETUP.md`: Meta app setup, redirect and callback URLs, permissions, Standard vs Advanced access, business verification and App Review.
+
+Verified: 71/71 API tests (10 new, fake Graph API):
+- consent page and dialog URL;
+- code and long-lived exchange;
+- token stored encrypted and absent from every response;
+- refused, wrong-app, missing-scope, forged and expired flows;
+- client invite;
+- isolation between businesses and workspaces;
+- linking only the business's own assets;
+- budget minor units (ZAR vs JPY);
+- insights mapping, with null for unreported metrics;
+- parent-id validation;
+- token-invalid marking the connection expired;
+- signed and forged deauthorize and data-deletion callbacks;
+- disconnect revoking at Meta.
+
+Also typecheck, build, and a browser run against a stubbed Graph API: client invite → consent page → callback → "Connected · verified by Meta" → tick an ad account → campaigns for the last 30 days → ad sets → ads → disconnect. No page errors.
+
+Limits:
+- **Not tested against the real Meta API.** It is unreachable from the build environment and needs your Meta app. The first real connection is the true test.
+- **Clients' ad accounts need Meta approval first:** Advanced access, which means business verification and App Review. Until then, only people with a role on the Meta app can connect.
+- **Tokens:** user tokens last about 60 days, then the business reconnects. System-user tokens are not supported yet.
+- **Data:** live reads with a 5-minute cache. At most 100 objects per level and 1,000 shared assets. No history and no charts yet (Stage 13).
+
+## Next: Stage 12 — AI Meta campaign manager and approvals
+To be planned at approval: turn a strategy into a draft campaign (objective, audiences, placements, budget, schedule, creatives, copy) validated against the linked ad account; asks for `ads_management`; every publish, budget, targeting, pause or delete action needs an approval enforced on the server, and only the exact approved payload is sent to Meta.
 
 ## Outstanding stages
-11 Meta API · 12 Campaign manager & approvals · 13 Analytics · 14 Hardening & deploy
+12 Campaign manager & approvals · 13 Analytics · 14 Hardening & deploy

@@ -37,6 +37,7 @@ const PERMISSIONS = {
   'audit:read': 'admin',
   'members:manage': 'admin',
   'workspace:update': 'admin',
+  'meta:manage': 'admin', // connect, link assets, disconnect Meta accounts
 } as const satisfies Record<string, Role>;
 
 export type Permission = keyof typeof PERMISSIONS;

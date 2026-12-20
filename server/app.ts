@@ -18,6 +18,7 @@ import { videoRoutes } from './videos.ts';
 import { cutoutAvailable } from './cutout.ts';
 import { designRoutes } from './designs.ts';
 import { strategistRoutes } from './strategist.ts';
+import { metaRoutes, metaConfigFromEnv, graphClient, type MetaConfig, type MetaGraph } from './meta.ts';
 import { HttpError } from './http.ts';
 import { MAX_UPLOAD_BYTES } from './storage.ts';
 import { hashPassword, verifyPassword, DUMMY_HASH, newSessionToken, hashToken, can, permissionsFor, ROLE_RANK, type Role, type Permission } from './auth.ts';
@@ -38,7 +39,7 @@ const role = { type: 'string', enum: ['owner', 'admin', 'editor', 'viewer', 'cli
 const uuid = { type: 'string', format: 'uuid' } as const;
 const body = (properties: object, required: string[]) => ({ body: { type: 'object', additionalProperties: false, properties, required } });
 
-export async function buildApp(db: Db, opts: { production?: boolean; logger?: boolean; ai?: AiCall | null } = {}) {
+export async function buildApp(db: Db, opts: { production?: boolean; logger?: boolean; ai?: AiCall | null; meta?: { cfg: MetaConfig; graph: MetaGraph } | null } = {}) {
   const app = Fastify({ logger: opts.logger ?? false, trustProxy: true, bodyLimit: 1_000_000, ajv: { customOptions: { removeAdditional: false } } });
   const secureCookie = !!opts.production;
 
@@ -56,8 +57,12 @@ export async function buildApp(db: Db, opts: { production?: boolean; logger?: bo
     if (type.startsWith('application/json')) return;
     // File uploads: a custom header also forces a preflight, so cross-site forms cannot send it.
     if (type.startsWith('multipart/form-data') && req.headers['x-requested-with'] === 'fetch') return;
+    // Meta's server-to-server callbacks: form posts authenticated by their HMAC signed_request, not by cookies.
+    if (req.url === '/api/meta/deauthorize' || req.url === '/api/meta/data-deletion') return;
     throw new HttpError(415, 'Requests must be JSON');
   });
+
+  app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_req, body, done) => done(null, Object.fromEntries(new URLSearchParams(body as string))));
 
   app.setErrorHandler((err: any, req, reply) => {
     if (err instanceof HttpError) return reply.status(err.status).send({ error: err.message });
@@ -248,11 +253,13 @@ export async function buildApp(db: Db, opts: { production?: boolean; logger?: bo
   });
 
   const ai = opts.ai === undefined ? anthropicCall() : opts.ai;
+  const metaOpts = opts.meta === undefined ? (() => { const cfg = metaConfigFromEnv(); return cfg && { cfg, graph: graphClient(cfg) }; })() : opts.meta;
+  const metaCfg = metaOpts?.cfg ?? null;
   // ---------- integrations status (truthful: nothing is reported connected unless verified) ----------
   const ffmpegVersion = promisify(execFile)('ffmpeg', ['-version']).then((r) => r.stdout.split('\n')[0], () => null);
   app.get('/api/integrations', { preHandler: requirePerm('workspace:read') }, async (req) => ({
     ffmpeg: { available: !!(await ffmpegVersion), detail: await ffmpegVersion },
-    meta: { connected: false, detail: 'Meta Marketing API connection arrives in Stage 11' },
+    meta: { configured: !!metaCfg, activeConnections: Number(await tenant(req, async (tx) => (await tx.query("SELECT count(*) AS n FROM meta_connections WHERE status = 'active'")).rows[0].n)) },
     ai: { configured: !!ai, model: AI_MODEL },
     cutout: { available: cutoutAvailable() },
     // AI spend this calendar month, from our own request log (the provider's invoice is authoritative).
@@ -267,6 +274,7 @@ export async function buildApp(db: Db, opts: { production?: boolean; logger?: bo
   await productionRoutes(app, { db, requirePerm, tenant, ai });
   await speechRoutes(app, { db, requirePerm, tenant, ai });
   await strategistRoutes(app, { db, requirePerm, tenant, ai });
+  await metaRoutes(app, { db, requirePerm, tenant, cfg: metaCfg, graph: metaOpts?.graph ?? null });
 
   app.all('/api/*', async () => { throw new HttpError(404, 'Not found'); });
 

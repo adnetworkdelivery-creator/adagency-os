@@ -11,6 +11,7 @@ const VideoStudio = lazy(() => import('./video/Studio.tsx').then((m) => ({ defau
 const VideoEditor = lazy(() => import('./video/Editor.tsx').then((m) => ({ default: m.VideoEditor })));
 const DesignEditor = lazy(() => import('./design/Editor.tsx').then((m) => ({ default: m.DesignEditor })));
 const AgentPage = lazy(() => import('./Strategist.tsx').then((m) => ({ default: m.AgentPage })));
+const MetaPage = lazy(() => import('./Meta.tsx').then((m) => ({ default: m.MetaPage })));
 const StrategistPage = lazy(() => import('./Strategist.tsx').then((m) => ({ default: m.StrategistPage })));
 import type { Business } from './api.ts';
 
@@ -112,6 +113,7 @@ function Shell({ me, refresh }: { me: Me; refresh: () => void }) {
               <Route path="/assets" element={<MediaLibrary me={me} />} />
               <Route path="/agent" element={<AgentPage me={me} />} />
               <Route path="/strategist" element={<StrategistPage me={me} />} />
+              <Route path="/meta" element={<MetaPage me={me} />} />
               {MODULES.filter((m) => !m.ready).map((m) => <Route key={m.path} path={m.path} element={<Planned m={m} />} />)}
               <Route path="*" element={<Page title="Not found"><p className="muted">This page does not exist.</p></Page>} />
             </Routes></Suspense>
@@ -180,7 +182,7 @@ function BusinessSwitch({ orgId }: { orgId: string }) {
 }
 
 // ---------------------------------------------------------------- pages
-type Integrations = { ffmpeg: { available: boolean; detail: string | null }; meta: { connected: boolean; detail: string }; ai: { configured: boolean; model: string }; cutout: { available: boolean }; aiMonthUsd: number };
+type Integrations = { ffmpeg: { available: boolean; detail: string | null }; meta: { configured: boolean; activeConnections: number }; ai: { configured: boolean; model: string }; cutout: { available: boolean }; aiMonthUsd: number };
 type AuditEntry = { id: number; action: string; target: string | null; meta: object; created_at: string; user_name: string | null };
 
 function Dashboard({ me }: { me: Me }) {
@@ -208,7 +210,7 @@ function Dashboard({ me }: { me: Me }) {
             <Status ok={integ.data.ffmpeg.available} label="Video rendering engine (FFmpeg)" detail={integ.data.ffmpeg.available ? 'Installed' : 'Not installed on server'} />
             <Status ok={integ.data.ai.configured} label="AI provider" detail={integ.data.ai.configured ? 'API key configured' : 'Not configured (optional)'} />
             <Status ok={integ.data.cutout.available} label="Background removal (local)" detail={integ.data.cutout.available ? 'Installed' : 'Run npm run models'} />
-            <Status ok={integ.data.meta.connected} label="Meta advertising account" detail="Not connected — arrives in Stage 11" />
+            <Status ok={integ.data.meta.activeConnections > 0} label="Meta advertising accounts" detail={!integ.data.meta.configured ? 'Meta app not configured on the server' : `${integ.data.meta.activeConnections} business${integ.data.meta.activeConnections === 1 ? '' : 'es'} with a verified connection`} />
           </ul>}
         </div>}
         {canAudit && <RecentActivity />}
@@ -270,7 +272,7 @@ function Integrations() {
         <Status ok={data.ai.configured} label="AI art director (Anthropic API, pay-per-use)"
           detail={data.ai.configured ? `${data.ai.model} · this month $${data.aiMonthUsd.toFixed(2)} (from our request log; your Anthropic invoice is authoritative)` : 'Not configured. Set ANTHROPIC_API_KEY on the server to enable AI concepts (about $0.05–0.15 per batch).'} />
         <Status ok={data.cutout.available} label="Background removal (local ISNet model, free)" detail={data.cutout.available ? 'Installed, runs on this server' : 'Model not downloaded. Run npm run models on the server (≈180 MB).'} />
-        <Status ok={data.meta.connected} label="Meta Marketing API (official, OAuth)" detail={data.meta.detail} />
+        <Status ok={data.meta.configured} label="Meta Marketing API (official, OAuth)" detail={data.meta.configured ? `Meta app configured · ${data.meta.activeConnections} business${data.meta.activeConnections === 1 ? '' : 'es'} with a verified connection (connect each in Meta Ads Manager)` : 'Not configured. Set META_APP_ID, META_APP_SECRET, PUBLIC_URL and TOKEN_ENCRYPTION_KEY (see docs/META_SETUP.md).'} />
       </ul></div>}
     </Page>
   );
