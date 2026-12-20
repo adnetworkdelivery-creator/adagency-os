@@ -1,13 +1,16 @@
 import type { Db } from './db.ts';
 import { markMediaFailed, processMedia } from './media.ts';
+import { markRenderFailed, renderVideo } from './render.ts';
 
 // Postgres job queue: FOR UPDATE SKIP LOCKED lets several workers share it without Redis.
 const MAX_ATTEMPTS = 3;
 const handlers: Record<string, (db: Db, orgId: string, payload: any) => Promise<void>> = {
   'media.process': (db, orgId, p) => processMedia(db, orgId, p.mediaId),
+  'video.render': (db, orgId, p) => renderVideo(db, orgId, p.renderId),
 };
 const onFinalFailure: Record<string, (db: Db, orgId: string, payload: any, error: string) => Promise<void>> = {
   'media.process': (db, orgId, p) => markMediaFailed(db, orgId, p.mediaId, 'Processing failed. The file may be damaged; try "Process again" or re-export it.'),
+  'video.render': (db, orgId, p, error) => markRenderFailed(db, orgId, p.renderId, error),
 };
 
 /** Claims and runs one due job. Returns false when the queue is empty. */
@@ -23,7 +26,8 @@ export async function runOnce(db: Db): Promise<boolean> {
     await db.query(`UPDATE jobs SET status = 'done', error = NULL, finished_at = now() WHERE id = $1`, [job.id]);
   } catch (e) {
     const error = String((e as Error).message ?? e).slice(0, 2000);
-    if (job.attempts < MAX_ATTEMPTS) {
+    // Errors marked fatal (e.g. a deleted source file) are reported at once instead of retried.
+    if (job.attempts < MAX_ATTEMPTS && !(e as { fatal?: boolean }).fatal) {
       await db.query(`UPDATE jobs SET status = 'queued', error = $2, run_after = now() + make_interval(secs => $3) WHERE id = $1`, [job.id, error, 30 * job.attempts]);
     } else {
       await db.query(`UPDATE jobs SET status = 'failed', error = $2, finished_at = now() WHERE id = $1`, [job.id, error]);

@@ -39,6 +39,8 @@ CREATE DATABASE adagency OWNER adagency;
 
 **Roles.** `owner > admin > editor > viewer > client`, checked on the server from one permission map (`server/auth.ts`). A *client* is an external business owner: read-only and limited to the businesses granted to them — enforced by RLS too (`app.business_ids`). The UI only hides what the server already refuses.
 
+**Video (Stage 6).** Timelines are JSON documents (`shared/timeline.ts`) previewed on a canvas in the browser and rendered to MP4 by FFmpeg in the job queue. Text fonts are fetched once from Google Fonts into `FONT_DIR` (default `./fonts`, free).
+
 **Uploads.** Images are checked by their bytes (PNG/JPEG/WebP; SVG refused), max 10 MB, stored under `UPLOAD_DIR` (default `./uploads`), served only to members who can see that business.
 
 **Security in place.** Login/register rate limiting, constant-time login (no account enumeration), JSON-only mutating requests (CSRF), helmet security headers + CSP, input validation on every route, audit log of significant actions, secrets only in server env.

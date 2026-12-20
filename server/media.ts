@@ -137,7 +137,7 @@ function checkPurpose(kind: string, p: string, lic: unknown) {
 }
 
 /** Serves a stored file with HTTP Range support so video can be seeked without downloading it all. */
-async function sendFile(req: FastifyRequest, reply: FastifyReply, key: string, mime: string) {
+export async function sendFile(req: FastifyRequest, reply: FastifyReply, key: string, mime: string) {
   const path = storagePath(key);
   const { size } = await stat(path).catch(() => { throw new HttpError(404, 'File not found'); });
   reply.type(mime).header('accept-ranges', 'bytes').header('cache-control', 'private, max-age=86400');

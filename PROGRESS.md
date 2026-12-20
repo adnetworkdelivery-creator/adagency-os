@@ -91,8 +91,24 @@ Limits:
 - Disk: previews add roughly 20–50 % to the original size; there is no per-workspace storage quota yet. Files stay on local disk (S3-compatible storage when running more than one server).
 - Scene detection finds hard cuts only; choosing the *best* scenes is Stage 7 (AI).
 
-## Next: Stage 6 — Video timeline editor
-To be planned at approval: multi-track timeline (video, text, audio tracks) using the Media Library clips and the business's images, trim/split/rearrange/duplicate/delete, text and captions, transitions, speed, colour, crop and aspect ratio, music controls, undo/redo, preview playback and server-side FFmpeg rendering via the job queue.
+## Stage 6 — Professional video timeline editor ✅ (2026-12-20)
+Built:
+- **Video document** (`shared/timeline.ts`, shared by browser and server): tracks drawn bottom-to-top (video/image, text, audio); clips with source in/out, start, speed, volume, frame box (full, halves, picture-in-picture, logo corner), fill/fit, zoom + pan (crop), brightness/contrast/saturation, transition in (cross-fade, slide, fade from black); text with font, size, colour, background box, position, alignment and entrance animation (fade, slide up, pop); audio with volume and fade in/out. Positions are relative, so changing the aspect ratio (9:16, 4:5, 1:1, 16:9) keeps the layout.
+- `videos` and `video_renders` tables (migration 006, business-scoped RLS). The API validates every document strictly: clip types match their track, sources belong to the business, trims stay inside the source, max 10 min. Saves use a version number, so two tabs cannot silently overwrite each other (409).
+- **Editor** (`/studio/video/:id`): media bin (clips, music, the business's images as slides or overlays), live canvas preview with play/pause synced to the media, multi-track timeline with ruler scrubbing, drag to move (snapping to edges and playhead, between tracks of the same kind), drag edges to trim, split at playhead, duplicate, delete, add/remove tracks, mute/hide tracks, zoom; inspector for every property; undo/redo (100 steps); autosave; keyboard (Space, S, Delete, Ctrl+D, Ctrl+Z / Ctrl+Shift+Z, arrows step one frame).
+- **Rendering** (`server/render.ts`): the document is snapshotted and rendered by FFmpeg in the job queue into an H.264/AAC MP4 (fast start), with progress, play, download and delete in the editor. Phone rotation is honoured; text uses the same Google Font as the preview (downloaded once into `fonts/`, free), with the text passed as a file so no user text is interpreted by FFmpeg. One render per video at a time; At most 10 render requests per minute.
+- Video Studio list: new video in a chosen format, duplicate, delete (removes its render files). Clients can see videos and media of their granted businesses, read-only.
+
+Verified: 38/38 API tests (6 new: document validation and isolation, FFmpeg graph, a real render checked pixel by pixel — clip order, image overlay position, cross-fade midpoint colour, caption drawn, audio present — fatal failure when a source is deleted, file clean-up); typecheck; build; browser run: upload clip + music, new square video, add clip, music and caption, split / undo / redo, trim by dragging, move text, cross-fade, preview playback, render to a 1080×1080 12 s MP4 whose frames match the preview, reload keeps every edit; no page errors.
+
+Limits:
+- The browser preview is close to, not identical to, the render (text wrapping and fonts may differ by a few pixels; slide transitions are linear). The MP4 is the reference.
+- Render time depends on the server CPU (roughly real time for 1080p with a few layers on 2 threads); videos are capped at 10 minutes.
+- Transitions are entrance effects of the incoming clip over what is beneath it on the same track (cross-fade needs the previous clip to end where the next starts); no keyframed motion paths yet.
+- Text has no outline/stroke style yet; captions are typed manually (automatic subtitles are Stage 8).
+
+## Next: Stage 7 — AI automatic video editing & production
+To be planned at approval: pick the best scenes from the Media Library (scene detection from Stage 5), build a timeline from a brief and the business's brand (hooks, pacing, captions, CTA end card), produce multiple versions, all fully editable in the Stage 6 editor.
 
 ## Outstanding stages
-6 Timeline editor · 7 AI video editing · 8 Voice/music/subtitles · 9 Format export · 10 AI strategist & agent · 11 Meta API · 12 Campaign manager & approvals · 13 Analytics · 14 Hardening & deploy
+7 AI video editing · 8 Voice/music/subtitles · 9 Format export · 10 AI strategist & agent · 11 Meta API · 12 Campaign manager & approvals · 13 Analytics · 14 Hardening & deploy

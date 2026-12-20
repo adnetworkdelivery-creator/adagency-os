@@ -13,5 +13,5 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["node"]
   },
-  "include": ["server", "test", "web/src", "vite.config.ts"]
+  "include": ["server", "shared", "test", "web/src", "vite.config.ts"]
 }
