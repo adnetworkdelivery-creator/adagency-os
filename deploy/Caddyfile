@@ -1,0 +1,11 @@
+# Caddy gets and renews the TLS certificate for $DOMAIN automatically (Let's Encrypt, free).
+{$DOMAIN} {
+	encode zstd gzip
+	request_body max_size 2100MB
+	reverse_proxy app:3000 {
+		transport http {
+			read_timeout 30m
+			write_timeout 30m
+		}
+	}
+}

@@ -64,6 +64,14 @@ export async function buildApp(db: Db, opts: { production?: boolean; logger?: bo
     throw new HttpError(415, 'Requests must be JSON');
   });
 
+  // Every preHandler here is an auth or permission check: run it before the body is parsed and validated,
+  // so anonymous requests get 401 and never reach parsing or schema errors.
+  app.addHook('onRoute', (route) => {
+    if (!route.preHandler) return;
+    route.onRequest = [...[route.onRequest ?? []].flat(), ...[route.preHandler].flat()];
+    delete route.preHandler;
+  });
+
   app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_req, body, done) => done(null, Object.fromEntries(new URLSearchParams(body as string))));
 
   app.setErrorHandler((err: any, req, reply) => {

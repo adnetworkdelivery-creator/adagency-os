@@ -164,16 +164,17 @@ export async function buildReport(tx: Tx, businessId: string, accountId: string,
   const fill = (x: Sums): Sums => (tracked && x.purchases == null && x.leads == null ? { ...x, purchases: 0 } : x);
   const campaigns = (await group(`campaign_id AS id, max(campaign_name) AS name`, 'campaign_id')).map((r) => ({ id: r.id, name: r.name, ...derive(fill(toSums(r))) }));
   const adsets = (await group(`adset_id AS id, max(adset_name) AS name, max(campaign_name) AS campaign`, 'adset_id')).map((r) => ({ id: r.id, name: r.name, campaign: r.campaign, ...derive(fill(toSums(r))) }));
-  // fatigue looks at the last 7 days against the 7 before and at how long each ad has run, whatever the report range
+  // fatigue: the last 7 days against the 7 before, whatever the report range. Only those 14 days are read, so
+  // "running 14 days" means delivering on the first of them (the check also needs enough impressions in each week).
   const win = (a: number, b: number) => `jsonb_build_object('spend', coalesce(sum(spend) FILTER (WHERE date BETWEEN $3::date - ${a} AND $3::date - ${b}), 0),
     'impressions', coalesce(sum(impressions) FILTER (WHERE date BETWEEN $3::date - ${a} AND $3::date - ${b}), 0),
     'clicks', coalesce(sum(clicks) FILTER (WHERE date BETWEEN $3::date - ${a} AND $3::date - ${b}), 0))`;
   const hist = Object.fromEntries((await q(`SELECT object_id AS id, min(date)::text AS "firstDate", max(date)::text AS "lastDate", ${win(6, 0)} AS recent, ${win(13, 7)} AS prior
-    FROM insight_daily WHERE ${w} AND level = 'ad' AND date <= $3 GROUP BY object_id`, [until])).map((r) => [r.id, r]));
+    FROM insight_daily WHERE ${w} AND level = 'ad' AND date BETWEEN $3::date - 13 AND $3 GROUP BY object_id`, [until])).map((r) => [r.id, r]));
   const creatives = await adCreatives(tx, businessId);
   const ads = (await group(`object_id AS id, max(object_name) AS name, max(adset_id) AS "adsetId", max(adset_name) AS adset, max(campaign_name) AS campaign`, 'object_id')).map((r) => ({
-    id: r.id, name: r.name, adsetId: r.adsetId, adset: r.adset, campaign: r.campaign, firstDate: hist[r.id].firstDate, lastDate: hist[r.id].lastDate,
-    recent: toSums(hist[r.id].recent), prior: toSums(hist[r.id].prior), creative: creatives[r.id] ?? null, ...derive(fill(toSums(r))) }));
+    id: r.id, name: r.name, adsetId: r.adsetId, adset: r.adset, campaign: r.campaign, firstDate: hist[r.id]?.firstDate ?? until, lastDate: hist[r.id]?.lastDate ?? since, // no delivery in the last 14 days
+    recent: toSums(hist[r.id]?.recent), prior: toSums(hist[r.id]?.prior), creative: creatives[r.id] ?? null, ...derive(fill(toSums(r))) }));
   const segments: Segment[] = last?.breakdowns ?? [];
   const total = derive(toSums(cur));
   return {
