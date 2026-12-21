@@ -12,7 +12,7 @@ import { type Db, withTenant, audit } from './db.ts';
 import { businessRoutes } from './businesses.ts';
 import { productionRoutes } from './autoedit.ts';
 import { speechRoutes } from './speech.ts';
-import { creativeRoutes, anthropicCall, ollamaCall, AI_MODEL, type AiCall } from './creative.ts';
+import { creativeRoutes, anthropicCall, ollamaCall, fluxConfigured, AI_MODEL, type AiCall } from './creative.ts';
 import { mediaRoutes } from './media.ts';
 import { videoRoutes } from './videos.ts';
 import { cutoutAvailable } from './cutout.ts';
@@ -272,6 +272,7 @@ export async function buildApp(db: Db, opts: { production?: boolean; logger?: bo
     meta: { configured: !!metaCfg, activeConnections: Number(await tenant(req, async (tx) => (await tx.query("SELECT count(*) AS n FROM meta_connections WHERE status = 'active'")).rows[0].n)) },
     ai: { configured: !!ai, model: AI_MODEL },
     cutout: { available: cutoutAvailable() },
+    imageGen: { configured: fluxConfigured() },
     // AI spend this calendar month, from our own request log (the provider's invoice is authoritative).
     aiMonthUsd: Number((await tenant(req, async (tx) => (await tx.query("SELECT coalesce(sum(cost_usd), 0) AS s FROM ai_requests WHERE created_at >= date_trunc('month', now())")).rows[0].s))),
   }));

@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api, type Business, type Concept, type Me, type Product } from '../api.ts';
+import { api, uploadImage, type Asset, type Business, type Concept, type Me, type Product } from '../api.ts';
 import { Page, useLoad, useActiveBusiness } from '../ui.tsx';
 import { type Design, type Doc, FORMATS } from './types.ts';
 import { LAYOUTS, blankDoc, buildConcept, quickConcepts } from './layouts.ts';
 import { LayoutCard } from './Editor.tsx';
 import { DesignPreview } from './render.tsx';
 
-type Integrations = { ai: { configured: boolean; model: string }; cutout: { available: boolean } };
+type Integrations = { ai: { configured: boolean; model: string }; cutout: { available: boolean }; imageGen: { configured: boolean } };
 type ConceptResult = { concepts: Concept[]; cached: boolean; costUsd: number; model: string };
 const QUICK = 'Brand layout variation (no AI).';
 
@@ -50,10 +50,25 @@ export function DesignStudio({ me }: { me: Me }) {
 }
 
 function NewDesign({ business, onCancel, onSaved }: { business: Business; onCancel: () => void; onSaved: () => void }) {
-  const products = useLoad<Product[]>(`/businesses/${business.id}/products`).data?.filter((p) => p.active) ?? [];
+  const productList = useLoad<Product[]>(`/businesses/${business.id}/products`);
+  const products = productList.data?.filter((p) => p.active) ?? [];
   const [formatId, setFormatId] = useState<string>('square');
   const [pid, setPid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Upload a photo straight from the studio: it becomes a product of this business and is selected.
+  const uploadProduct = async (file?: File) => {
+    if (!file) return;
+    const name = prompt('Product name', file.name.replace(/\.\w+$/, '').replace(/[-_]+/g, ' ').slice(0, 160))?.trim();
+    if (!name) return;
+    setBusy(true);
+    try {
+      const img = await uploadImage(business.id, 'product_image', file);
+      const p = await api<Product>('POST', `/businesses/${business.id}/products`, { name, kind: 'product', imageAssetId: img.id, active: true });
+      await productList.reload();
+      setPid(p.id);
+    } catch (e) { alert((e as Error).message); }
+    setBusy(false);
+  };
   const [mode, setMode] = useState<'layouts' | 'variations'>('variations');
   const nav = useNavigate();
   const f = FORMATS.find((x) => x.id === formatId)!;
@@ -78,6 +93,8 @@ function NewDesign({ business, onCancel, onSaved }: { business: Business; onCanc
       <div className="row wrap">
         <label>Format<select value={formatId} onChange={(e) => setFormatId(e.target.value)}>{FORMATS.map((x) => <option key={x.id} value={x.id}>{x.label} — {x.width}×{x.height}</option>)}</select></label>
         <label>Product<select value={productId} onChange={(e) => setPid(e.target.value)}><option value="">No product</option>{products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label className={`btn ${busy ? 'disabled' : ''}`}>Upload product<input type="file" accept="image/png,image/jpeg,image/webp" hidden disabled={busy}
+          onChange={(e) => { uploadProduct(e.target.files?.[0]); e.target.value = ''; }} /></label>
         <button className="btn ghost push" onClick={onCancel}>Cancel</button>
       </div>
       <div className="tabs small">
@@ -109,7 +126,10 @@ function Variations({ business, product, W, H, busy, onOpen, onSaveAll }: {
   const [concepts, setConcepts] = useState<Concept[]>([]);
   const [note, setNote] = useState('');
   const [working, setWorking] = useState('');
+  const [aiBg, setAiBg] = useState(true);
+  const [bgs, setBgs] = useState<{ id: string; withProduct: boolean }[]>([]);
   const canCut = !!integ?.cutout.available && !!product?.imageAssetId;
+  const canBg = !!integ?.imageGen?.configured;
 
   const photo = async () => {
     if (!canCut || !cutout || cutoutId) return;
@@ -117,23 +137,42 @@ function Variations({ business, product, W, H, busy, onOpen, onSaveAll }: {
     setCutoutId((await api<{ id: string }>('POST', `/assets/${product!.imageAssetId}/cutout`)).id);
   };
   const run = async (ai: boolean, fresh = false) => {
-    setNote('');
+    setNote(''); setBgs([]);
+    let list: Concept[] = [];
     try {
       await photo();
       if (ai) {
         setWorking('The AI art director is planning concepts…');
         const r = await api<ConceptResult>('POST', `/businesses/${business.id}/creative/concepts`, { productId: product?.id ?? null, instruction, width: W, height: H, count, fresh });
-        setConcepts(r.concepts);
+        list = r.concepts;
         setNote(r.cached ? 'Same brief as before: loaded from the cache, no charge.' : `${r.concepts.length} concepts · AI cost $${r.costUsd.toFixed(3)} (${r.model})`);
       } else {
-        setConcepts(quickConcepts(business, product, count));
+        list = quickConcepts(business, product, count);
         setNote('Quick variations from your brand layouts: free, no AI.');
+      }
+      setConcepts(list);
+      if (canBg && aiBg) {
+        // One scene per variation, one at a time so a failure keeps the ones already made.
+        const ids: { id: string; withProduct: boolean }[] = [];
+        for (let i = 0; i < list.length; i++) {
+          setWorking(`Drawing AI background ${i + 1} of ${list.length}…`);
+          ids.push(await api<Asset & { withProduct: boolean }>('POST', `/businesses/${business.id}/creative/background`, { productId: product?.id ?? null, instruction, width: W, height: H }));
+          setBgs([...ids]);
+        }
       }
     } catch (e) { setNote((e as Error).message); }
     setWorking('');
   };
   const photoId = cutout ? cutoutId : null;
-  const docs = concepts.map((c) => ({ c, doc: buildConcept({ width: W, height: H, business, product, concept: c, productAssetId: photoId }) }));
+  const docs = concepts.map((c, i) => {
+    const bg = bgs[i];
+    if (!bg) return { c, doc: buildConcept({ width: W, height: H, business, product, concept: c, productAssetId: photoId }) };
+    // Dark base colour so the layout picks white text; the photo is darkened a little (less for promo, whose text has its own outline and shadow).
+    // When the AI scene already shows the product, the layout leaves the photo out.
+    const doc = buildConcept({ width: W, height: H, business, product: bg.withProduct && product ? { ...product, imageAssetId: null } : product,
+      concept: { ...c, primary: '#111111', background: 'layout' }, productAssetId: bg.withProduct ? null : photoId });
+    return { c, doc: { ...doc, background: { ...doc.background, type: 'solid' as const, assetId: bg.id, overlay: c.layout === 'promo' ? 0.12 : 0.35 } } };
+  });
   const size = Math.round(240 * Math.min(1, W / H));
   const aiTitle = integ?.ai.configured ? 'Uses the AI model set on the server. Repeating the same brief is free (cached).' : 'Set OLLAMA_URL (free) or ANTHROPIC_API_KEY on the server to enable';
 
@@ -145,6 +184,7 @@ function Variations({ business, product, W, H, busy, onOpen, onSaveAll }: {
       <div className="row wrap">
         <label className="inline">Variations <select value={count} onChange={(e) => setCount(+e.target.value)}>{[2, 3, 4, 5, 6].map((n) => <option key={n}>{n}</option>)}</select></label>
         {canCut && <label className="inline"><input type="checkbox" checked={cutout} onChange={(e) => setCutout(e.target.checked)} /> Remove product photo background</label>}
+        {canBg && <label className="inline" title="FLUX.2 on Cloudflare places your product photo in a realistic scene. Free daily allowance (about 90 posters), then it pauses until the next day"><input type="checkbox" checked={aiBg} onChange={(e) => setAiBg(e.target.checked)} /> AI photo scene (FLUX.2, free)</label>}
         <div className="push row">
           <button className="btn" disabled={!!working || busy} onClick={() => run(false)}>Quick variations · free</button>
           <button className="btn primary" disabled={!!working || busy || !integ?.ai.configured} onClick={() => run(true)} title={aiTitle}>✦ Generate with AI</button>

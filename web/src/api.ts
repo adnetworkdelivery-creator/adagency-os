@@ -1,4 +1,5 @@
-export type Role = 'owner' | 'admin' | 'editor' | 'viewer' | 'client';
+import type { Feature } from '../../shared/features.ts';
+export type Role ='owner' | 'admin' | 'editor' | 'viewer' | 'client';
 export type Workspace = { id: string; name: string; role: Role };
 export type Me = { user: { id: string; email: string; name: string }; workspaces: Workspace[]; activeWorkspace: Workspace | null; permissions: string[] };
 
@@ -46,5 +47,5 @@ export async function uploadImage(businessId: string, kind: 'logo' | 'product_im
 export type Concept = {
   name: string; rationale: string; layout: string; background: 'layout' | 'spotlight' | 'rays' | 'circles' | 'diagonal';
   headline: string; subheadline: string; offer: string; cta: string; primary: string; accent: string;
-  badge: 'burst' | 'circle' | 'rounded' | 'ribbon' | 'none'; uppercase: boolean;
+  badge: 'burst' | 'circle' | 'rounded' | 'ribbon' | 'none'; uppercase: boolean; features?: Feature[];
 };
