@@ -17,8 +17,8 @@ const getSession = () => (session ??= import('onnxruntime-node').then((ort) => o
 let queue: Promise<unknown> = Promise.resolve();
 const serial = <T>(fn: () => Promise<T>): Promise<T> => { const r = queue.then(fn, fn); queue = r.catch(() => {}); return r; };
 
-/** Returns a PNG with a transparent background, trimmed to the subject. */
-export const removeBackground = (input: Buffer) => serial(async () => {
+/** The model's subject mask (0–255, one byte per pixel) for an image, with its decoded RGB pixels. */
+const predict = (input: Buffer) => serial(async () => {
   const ort = await import('onnxruntime-node');
   const s = await getSession();
   const { data: full, info } = await sharp(input).rotate().removeAlpha().raw().toBuffer({ resolveWithObject: true }); // rotate applies EXIF orientation
@@ -33,6 +33,20 @@ export const removeBackground = (input: Buffer) => serial(async () => {
   const mask = Buffer.alloc(SIZE * SIZE);
   for (let i = 0; i < SIZE * SIZE; i++) mask[i] = Math.round(((pred[i] - mi) / (ma - mi || 1)) * 255);
   const alpha = await sharp(mask, { raw: { width: SIZE, height: SIZE, channels: 1 } }).resize(width, height, { fit: 'fill' }).extractChannel(0).raw().toBuffer();
+  return { full, alpha, width, height };
+});
+
+/** Where the main subject is in an image (pixel box), or null when the model finds none. */
+export async function subjectBox(input: Buffer) {
+  const { alpha, width, height } = await predict(input);
+  let x0 = width, y0 = height, x1 = -1, y1 = -1;
+  for (let i = 0; i < width * height; i++) if (alpha[i] > 128) { const x = i % width, y = (i / width) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  return x1 < 0 ? null : { left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 };
+}
+
+/** Returns a PNG with a transparent background, trimmed to the subject. */
+export async function removeBackground(input: Buffer) {
+  const { full, alpha, width, height } = await predict(input);
   const rgba = Buffer.alloc(width * height * 4);
   let x0 = width, y0 = height, x1 = -1, y1 = -1;
   for (let i = 0; i < width * height; i++) {
@@ -43,4 +57,4 @@ export const removeBackground = (input: Buffer) => serial(async () => {
   // Trim to the subject so layouts can size and place the product precisely.
   if (x1 < 0) return png.png().toBuffer();
   return png.extract({ left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 }).png().toBuffer();
-});
+}

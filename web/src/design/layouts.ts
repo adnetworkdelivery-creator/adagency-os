@@ -1,6 +1,7 @@
 import type { Business, Concept, Product } from '../api.ts';
 import { formatMoney } from '../ui.tsx';
 import { type Doc, type Layer, contrastText, newId } from './types.ts';
+import { parseFeatures } from '../../../shared/features.ts';
 
 // Layout engine: builds an editable layer document from the business brand and a product.
 // Positions are proportional so every layout adapts to square, portrait, story and landscape.
@@ -15,11 +16,11 @@ function shade(hex: string, amount: number) {
   return `#${ch(n >> 16)}${ch((n >> 8) & 255)}${ch(n & 255)}`;
 }
 
-/** Largest font size (≤ base) that fits `text` in `maxLines` lines of `width`. Approximate glyph width 0.55em. */
-function fit(text: string, width: number, base: number, maxLines = 2) {
+/** Largest font size (≤ base) that fits `text` in `maxLines` lines of `width`. `em` is the approximate glyph width. */
+function fit(text: string, width: number, base: number, maxLines = 2, em = 0.55) {
   let size = base;
-  while (size > 12 && Math.ceil((text.length * size * 0.55) / width) > maxLines) size *= 0.92;
-  const lines = Math.max(1, Math.ceil((text.length * size * 0.55) / width));
+  while (size > 12 && Math.ceil((text.length * size * em) / width) > maxLines) size *= 0.92;
+  const lines = Math.max(1, Math.ceil((text.length * size * em) / width));
   return { size: Math.round(size), height: Math.round(lines * size * 1.1) };
 }
 
@@ -38,6 +39,10 @@ function ctx({ width: W, height: H, business: b, product: p, concept: k, product
     price, was, cta: k?.cta || b.adPreferences.ctas?.[0] || 'Shop now',
     badge: k?.badge, upper: (d: boolean) => (k ? k.uppercase : d),
     photo: productAssetId ?? p?.imageAssetId ?? null,
+    // promo poster: selling points from the AI concept, else from a product description written one per line
+    features: k?.features?.length ? k.features : parseFeatures(p?.description),
+    ribbon: k?.subheadline || p?.category || '',
+    script: (k ? k.offer : p?.offer) || b.brand.tagline || '',
   };
 }
 type C = ReturnType<typeof ctx>;
@@ -45,7 +50,8 @@ type C = ReturnType<typeof ctx>;
 // ---- reusable elements
 const L = (l: Omit<Layer, 'id'>): Layer => ({ id: newId(), ...l });
 const text = (c: C, name: string, t: string, x: number, y: number, w: number, base: number, color: string, o: Partial<Layer> = {}, lines = 2) => {
-  const f = fit(o.uppercase ? t.toUpperCase() : t, w, base, lines);
+  // bold capitals run about 30% wider than the 0.55em average
+  const f = fit(o.uppercase ? t.toUpperCase() : t, w, base, lines, o.fontWeight === 'bold' ? (o.uppercase ? 0.72 : 0.62) : 0.55);
   return L({ type: 'text', name, text: t, x, y, width: w, height: f.height, fontSize: f.size, fontFamily: c.body, fill: color, lineHeight: 1.1, ...o });
 };
 const logo = (c: C, x: number, y: number, size: number): Layer[] => c.b.logoAssetId
@@ -246,7 +252,89 @@ const minimal: LayoutDef = {
   },
 };
 
-export const LAYOUTS: LayoutDef[] = [bold, clean, split, sale, spotlight, minimal];
+// ---- promo poster: the house style (metallic title, ribbon, selling-point icons, brush price, WhatsApp button)
+const pop = (S: number): Partial<Layer> => ({ shadowColor: '#000000', shadowBlur: S * 0.012, shadowOffsetY: S * 0.005, shadowOpacity: 0.75 });
+const promo: LayoutDef = {
+  id: 'promo', label: 'Promo poster',
+  build: (i) => {
+    const c = ctx(i), { W, H, S } = c, m = S * 0.04, white = '#FFFFFF';
+    const side = c.features.slice(0, 3), row = c.features.slice(3, 7);
+    const bg = { type: 'radial' as const, color: shade(c.primary, 0.1), color2: shade(c.primary, -0.6) };
+    const colW = side.length ? W * 0.58 : W - 2 * m;
+    // soft shading at the top and bottom keeps the text readable over a busy photo scene
+    const out: Layer[] = [
+      L({ type: 'shape', name: 'Top shade', shape: 'rect', x: 0, y: 0, width: W, height: S * 0.45, fill: '#000000', fill2: 'transparent', gradientAngle: 180, opacity: 0.55 }),
+      L({ type: 'shape', name: 'Bottom shade', shape: 'rect', x: 0, y: H - S * 0.4, width: W, height: S * 0.4, fill: 'transparent', fill2: '#000000', gradientAngle: 180, opacity: 0.75 }),
+    ];
+
+    // title block, top left
+    const chrome: Partial<Layer> = { fill2: '#9AA1A8', gradientAngle: 180, fontFamily: c.heading, fontWeight: 'bold', italic: true,
+      uppercase: c.upper(true), strokeColor: '#1A1A1A', strokeWidth: S * 0.005, lineHeight: 1, ...pop(S) };
+    // one big line when it still reads large, else two
+    const one = text(c, 'Headline', c.headline, m, m, colW, S * 0.15, white, chrome, 1);
+    const title = (one.fontSize ?? 0) >= S * 0.09 ? one : text(c, 'Headline', c.headline, m, m, colW, S * 0.12, white, chrome, 2);
+    out.push(title);
+    let y = title.y + title.height + S * 0.015;
+    if (c.ribbon) {
+      const t = text(c, 'Subheadline', c.ribbon, m + S * 0.02, 0, colW - S * 0.04, S * 0.05, white, { fontWeight: 'bold', italic: true, uppercase: true, align: 'center', rotation: -3, fontFamily: c.heading }, 1);
+      const rh = t.height + S * 0.03;
+      out.push(L({ type: 'shape', name: 'Ribbon', shape: 'rect', x: m * 0.5, y, width: colW, height: rh, rotation: -3, fill: c.accent, fill2: shade(c.accent, -0.35), gradientAngle: 180, ...pop(S) }),
+        { ...t, y: y + (rh - t.height) / 2 });
+      y += rh + S * 0.01;
+    }
+    if (c.script) {
+      const t = text(c, 'Offer', c.script, m + S * 0.02, y, colW, S * 0.062, white, { fontFamily: 'Kaushan Script', rotation: -4, ...pop(S) }, 2);
+      out.push(t, L({ type: 'shape', name: 'Swoosh', shape: 'line', x: m + S * 0.05, y: t.y + t.height + S * 0.01, width: colW * 0.55, height: S * 0.007, rotation: -4, fill: c.accent }));
+      y = t.y + t.height + S * 0.03;
+    }
+
+    // selling points beside the title
+    const x0 = W * 0.62, d = S * 0.085, pitch = S * 0.1;
+    side.forEach((f, k) => {
+      const cy = m + k * pitch, tx = x0 + d + S * 0.018, tw = W - m - tx;
+      const t = text(c, 'Feature', f.title, tx, cy + d * 0.1, tw, S * 0.036, white, { fontWeight: 'bold', uppercase: true, fontFamily: c.heading, ...pop(S) }, 1);
+      out.push(L({ type: 'shape', name: 'Feature circle', shape: 'ellipse', x: x0, y: cy, width: d, height: d, fill: white, strokeColor: c.accent, strokeWidth: S * 0.006, ...pop(S) }),
+        L({ type: 'icon', name: 'Feature icon', icon: f.icon, x: x0 + d * 0.22, y: cy + d * 0.22, width: d * 0.56, height: d * 0.56, fill: c.accent, strokeWidth: 2.4 }), t,
+        ...(f.sub ? [text(c, 'Feature detail', f.sub, tx, t.y + t.height + S * 0.004, tw, S * 0.026, white, pop(S), 1)] : []));
+    });
+    if (side.length < 3) out.push(...logo(c, W - m - S * 0.2, m + side.length * pitch, S * 0.09));
+
+    // bottom: icon row, price brush, order button (sizes in S so tall formats give the product the extra room)
+    const bottom = H - S * 0.14, ry = bottom - S * 0.155;
+    if (row.length) {
+      const cw = (W - 2 * m) / row.length, d2 = S * 0.062;
+      row.forEach((f, k) => {
+        const cx = m + cw * (k + 0.5);
+        const t = text(c, 'Feature', f.title, cx - cw / 2 + S * 0.01, ry + d2 + S * 0.01, cw - S * 0.02, S * 0.026, white, { fontWeight: 'bold', uppercase: true, align: 'center', ...pop(S) }, 1);
+        out.push(L({ type: 'shape', name: 'Feature circle', shape: 'ellipse', x: cx - d2 / 2, y: ry, width: d2, height: d2, fill: white, ...pop(S) }),
+          L({ type: 'icon', name: 'Feature icon', icon: f.icon, x: cx - d2 * 0.28, y: ry + d2 * 0.22, width: d2 * 0.56, height: d2 * 0.56, fill: '#1A1A1A', strokeWidth: 2.4 }), t,
+          ...(f.sub ? [text(c, 'Feature detail', f.sub, t.x, t.y + t.height + S * 0.004, t.width, S * 0.021, white, { align: 'center', ...pop(S) }, 1)] : []),
+          ...(k ? [L({ type: 'shape', name: 'Divider', shape: 'rect', x: m + cw * k, y: ry + S * 0.01, width: Math.max(1, S * 0.002), height: S * 0.1, fill: white, opacity: 0.45 })] : []));
+      });
+    }
+    const pTop = Math.max(y, side.length ? m + side.length * pitch : 0) + S * 0.01, pBottom = (row.length ? ry : bottom) - S * 0.02;
+    out.splice(2, 0, ...product(c, W * 0.06, pTop, W * 0.88, Math.max(S * 0.2, pBottom - pTop)));
+
+    if (c.price) {
+      out.push(L({ type: 'shape', name: 'Price brush', shape: 'rect', x: -S * 0.02, y: bottom + S * 0.005, width: W * 0.5, height: S * 0.115, rotation: -3, fill: c.accent, fill2: shade(c.accent, -0.4), gradientAngle: 90, ...pop(S) }),
+        text(c, 'Price label', c.was ? `WAS ${c.was}` : 'PRICE', S * 0.06, bottom + S * 0.008, W * 0.4, S * 0.032, white, { fontWeight: 'bold', italic: true, rotation: -3, fontFamily: c.heading }, 1),
+        text(c, 'Price', c.price.replace(/[.,]00$/, ''), S * 0.06, bottom + S * 0.04, W * 0.42, S * 0.075, white, { fontWeight: 'bold', italic: true, rotation: -3, fontFamily: c.heading, ...pop(S) }, 1));
+    }
+    const phone = c.b.phone?.trim(), green = '#25D366', dot = phone ? green : c.accent;
+    const pw = c.price ? W - m - W * 0.52 : W * 0.6, ph = S * 0.09, px = c.price ? W * 0.52 : (W - pw) / 2, py = H - S * 0.125, cd = ph * 1.15;
+    const tx = px + ph * 0.95, tw = px + pw - tx - S * 0.02;
+    out.push(L({ type: 'shape', name: 'Order button', shape: 'rect', x: px, y: py, width: pw, height: ph, cornerRadius: ph / 2, fill: '#10301D', fill2: '#04120A', gradientAngle: 180, strokeColor: dot, strokeWidth: S * 0.005, ...pop(S) }),
+      L({ type: 'shape', name: 'Order icon circle', shape: 'ellipse', x: px - ph * 0.2, y: py - ph * 0.075, width: cd, height: cd, fill: dot, strokeColor: white, strokeWidth: S * 0.004 }),
+      L({ type: 'icon', name: 'Order icon', icon: phone ? 'chat' : 'cart', x: px - ph * 0.2 + cd * 0.22, y: py - ph * 0.075 + cd * 0.22, width: cd * 0.56, height: cd * 0.56, fill: white, strokeWidth: 2.4 }),
+      ...(phone
+        ? [text(c, 'Order line', `${c.cta} on WhatsApp`, tx, py + ph * 0.12, tw, S * 0.024, white, { fontWeight: 'bold', uppercase: true }, 1),
+           text(c, 'Phone', phone, tx, py + ph * 0.42, tw, S * 0.048, white, { fontWeight: 'bold', fontFamily: c.heading }, 1)]
+        : [text(c, 'Button text', c.cta, tx, py + ph * 0.3, tw, S * 0.04, white, { fontWeight: 'bold', uppercase: true }, 1)]));
+    return { background: bg, layers: out };
+  },
+};
+
+export const LAYOUTS: LayoutDef[] = [promo, bold, clean, split, sale, spotlight, minimal];
 
 /** Background treatments drawn as editable layers behind the layout. */
 function decorate(doc: Doc, c: C, style: Concept['background']): Doc {
@@ -278,16 +366,16 @@ export function quickConcepts(b: Business, p: Product | null, count: number): Co
   const [c1, c2, c3] = [colors[0] ?? '#1E2A78', colors[1] ?? '#FFC400', colors[2] ?? '#111111'];
   const offer = p?.offer ?? '';
   type Plan = [string, Concept['background'], Concept['badge'], string, string, boolean];
+  // Every quick variation uses the house promo style; they differ in colours and background treatment.
   const plans: Plan[] = [
-    ['bold', 'rays', 'burst', c1, c2, true],
-    ['spotlight', 'layout', 'circle', c1, c2, false],
-    ['split', 'circles', 'rounded', c1, c2, false],
-    ...(offer ? [['sale', 'layout', 'ribbon', c1, c2, true] satisfies Plan] : []),
-    ['clean', 'layout', 'none', c1, c2, false],
-    ['bold', 'diagonal', 'circle', c3, c1, true],
-    ['minimal', 'layout', 'none', c1, c2, false],
-    ['split', 'diagonal', 'burst', c2, c1, true],
+    ['promo', 'layout', 'none', c1, '#E53935', true],
+    ['promo', 'rays', 'none', c1, c2, true],
+    ['promo', 'spotlight', 'none', '#111111', '#E53935', true],
+    ['promo', 'circles', 'none', c1, c2, true],
+    ['promo', 'diagonal', 'none', '#111111', c2, true],
+    ['promo', 'layout', 'none', c3, c1, true],
   ];
+
   return plans.slice(0, count).map(([layout, background, badge, primary, accent, uppercase]) => ({
     name: `${LAYOUTS.find((l) => l.id === layout)!.label}${background !== 'layout' ? ` · ${background}` : ''}`,
     rationale: 'Brand layout variation (no AI).', layout, background, badge, primary, accent, uppercase,

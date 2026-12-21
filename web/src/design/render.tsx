@@ -54,7 +54,8 @@ export function useFonts(families: string[]) {
 
 // ---------------------------------------------------------------- helpers
 function gradient(w: number, h: number, angle: number, c1: string, c2: string) {
-  const a = ((angle - 90) * Math.PI) / 180, r = Math.hypot(w, h) / 2;
+  // gradient line spans exactly the box along its direction (CSS linear-gradient), so it starts and ends at the edges
+  const a = ((angle - 90) * Math.PI) / 180, r = Math.abs((w / 2) * Math.cos(a)) + Math.abs((h / 2) * Math.sin(a));
   const [cx, cy, dx, dy] = [w / 2, h / 2, Math.cos(a) * r, Math.sin(a) * r];
   return { fillLinearGradientStartPoint: { x: cx - dx, y: cy - dy }, fillLinearGradientEndPoint: { x: cx + dx, y: cy + dy }, fillLinearGradientColorStops: [0, c1, 1, c2] };
 }
@@ -149,7 +150,7 @@ export function LayerContent({ l, epoch }: { l: Layer; epoch: number }) {
   switch (l.type) {
     case 'text':
       return <Text key={epoch} text={l.uppercase ? (l.text ?? '').toUpperCase() : l.text ?? ''} width={l.width} fontSize={l.fontSize ?? 48}
-        fontFamily={l.fontFamily ?? 'Inter'} fontStyle={fontStyle(l)} fill={l.fill ?? '#ffffff'} align={l.align ?? 'left'}
+        fontFamily={l.fontFamily ?? 'Inter'} fontStyle={fontStyle(l)} {...(l.fill2 ? fillProps(l, l.width, l.height) : { fill: l.fill ?? '#ffffff' })} align={l.align ?? 'left'}
         lineHeight={l.lineHeight ?? 1.1} letterSpacing={l.letterSpacing ?? 0} {...strokeProps(l)} fillAfterStrokeEnabled {...shadowProps(l)} />;
     case 'image': return <ImageLayer l={l} />;
     case 'icon': return <IconLayer l={l} />;
