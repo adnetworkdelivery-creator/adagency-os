@@ -7,7 +7,7 @@ import { parseFeatures } from '../../../shared/features.ts';
 // Positions are proportional so every layout adapts to square, portrait, story and landscape.
 // Stage 4: a Concept (from the AI art director or quickConcepts) overrides copy, colours, price tag and background.
 
-export type LayoutInput = { width: number; height: number; business: Business; product?: Product | null; concept?: Concept | null; productAssetId?: string | null; scene?: boolean };
+export type LayoutInput = { width: number; height: number; business: Business; product?: Product | null; concept?: Concept | null; productAssetId?: string | null; scene?: boolean | 'light' };
 export type LayoutDef = { id: string; label: string; build: (i: LayoutInput) => Doc };
 
 function shade(hex: string, amount: number) {
@@ -37,6 +37,8 @@ function ctx({ width: W, height: H, business: b, product: p, concept: k, product
     headline: k?.headline || p?.name || b.brand.tagline || b.name,
     kicker: k ? k.offer : p?.offer || (p ? b.brand.tagline : '') || '',
     sub: k?.subheadline ?? '',
+    // the exact product name, when a direction's headline does not already say it
+    caption: k?.direction && p && !k.headline.toLowerCase().includes(p.name.toLowerCase()) ? p.name : '',
     price, was, cta: k?.cta || b.adPreferences.ctas?.[0] || 'Shop now',
     badge: k?.badge, upper: (d: boolean) => (k ? k.uppercase : d),
     photo: productAssetId ?? p?.imageAssetId ?? null,
@@ -96,6 +98,7 @@ const bold: LayoutDef = {
         ...logo(c, m, m, S * 0.11),
         ...(c.kicker ? [text(c, 'Offer', c.kicker, m, H * 0.26, col, S * 0.06, c.accent, { fontWeight: 'bold', uppercase: true, letterSpacing: 2 }, 1)] : []),
         text(c, 'Headline', c.headline, m, H * 0.38, col, S * 0.13, fg, { fontFamily: c.heading, fontWeight: 'bold', uppercase: c.upper(true) }),
+        ...(c.caption ? [text(c, 'Product name', c.caption, m, H * 0.38 - S * 0.05 - (c.kicker ? S * 0.12 : 0), col, S * 0.04, fg, { fontWeight: 'bold' }, 1)] : []),
         ...button(c, m, H - m - S * 0.14, col * 0.6, S * 0.14, c.accent, 'left'),
         ...product(c, W * 0.5, H * 0.08, W * 0.46, H * 0.84),
         ...priceBadge(c, W * 0.47, H * 0.5, S * 0.42),
@@ -103,12 +106,13 @@ const bold: LayoutDef = {
     }
     const top = c.tall ? H * 0.1 : m;
     const head = text(c, 'Headline', c.headline, m, top + S * 0.22, W - 2 * m, S * 0.1, fg, { fontFamily: c.heading, fontWeight: 'bold', uppercase: c.upper(true), align: 'center' });
-    const pTop = Math.max(H * (c.tall ? 0.33 : 0.38), head.y + head.height + S * 0.03);
+    const cap = c.caption ? [text(c, 'Product name', c.caption, m, head.y + head.height + S * 0.01, W - 2 * m, S * 0.04, fg, { fontWeight: 'bold', align: 'center' }, 1)] : [];
+    const pTop = Math.max(H * (c.tall ? 0.33 : 0.38), head.y + head.height + S * (c.caption ? 0.07 : 0.03));
     const pBottom = H * (c.tall ? 0.75 : 0.78), btn = H - m - S * 0.1 - (c.tall ? H * 0.08 : 0);
     return { background: bg, layers: [
       ...logo(c, m, top, S * 0.1),
       ...(c.kicker ? [text(c, 'Offer', c.kicker, m, top + S * 0.15, W - 2 * m, S * 0.045, c.accent, { fontWeight: 'bold', uppercase: true, letterSpacing: 3, align: 'center' }, 1)] : []),
-      head,
+      head, ...cap,
       ...product(c, W * 0.1, pTop, W * 0.8, pBottom - pTop),
       ...priceBadge(c, W - m - S * 0.32, Math.min(H * 0.62, btn - S * 0.32), S * 0.32),
       ...button(c, W / 2, btn, W * 0.5, S * 0.1, c.accent),
@@ -243,24 +247,50 @@ const spotlight: LayoutDef = {
 const minimal: LayoutDef = {
   id: 'minimal', label: 'Minimal',
   build: (i) => {
-    const c = ctx(i), { W, H, S } = c, m = S * 0.08, ink = c.scene ? '#FFFFFF' : '#151515', soft = c.scene ? '#E8E8E8' : '#555555';
+    const c = ctx(i), { W, H, S } = c, m = S * 0.08, dark = c.scene === true, ink = dark ? '#FFFFFF' : '#151515', soft = dark ? '#E8E8E8' : '#555555';
     const bg = { type: 'solid' as const, color: shade(c.primary, 0.94) };
     const copyW = c.landscape ? W * 0.42 : W - 2 * m;
     let y = c.landscape ? H * 0.22 : m + S * (c.tall ? 0.2 : 0.12);
     const layers: Layer[] = [...logo(c, m, c.tall ? H * 0.06 : m * 0.8, S * 0.07)];
-    if (c.kicker) { const k = text(c, 'Offer', c.kicker, m, y, copyW, S * 0.03, c.scene ? ink : c.primary, { uppercase: true, letterSpacing: 4, fontWeight: 'bold' }, 1); layers.push(k); y += k.height + S * 0.02; }
+    if (c.kicker) { const k = text(c, 'Offer', c.kicker, m, y, copyW, S * 0.03, dark || (c.scene && contrastText(c.primary) !== '#FFFFFF') ? ink : c.primary, { uppercase: true, letterSpacing: 4, fontWeight: 'bold' }, 1); layers.push(k); y += k.height + S * 0.02; }
     const h = text(c, 'Headline', c.headline, m, y, copyW * 0.9, S * 0.085, ink, { fontFamily: c.body, fontWeight: 'normal', uppercase: c.upper(false), letterSpacing: -1 });
     layers.push(h); y += h.height + S * 0.02;
     if (c.sub) { const sb = text(c, 'Subheadline', c.sub, m, y, copyW * 0.8, S * 0.03, soft, { lineHeight: 1.4 }, 2); layers.push(sb); y += sb.height; }
     const bottom = H - m - (c.tall ? H * 0.05 : 0);
     if (c.landscape) layers.push(...product(c, W * 0.5, H * 0.08, W * 0.44, H * 0.84, false));
     else layers.push(...product(c, W * 0.42, Math.max(y + S * 0.04, H * 0.36), W * 0.52, bottom - Math.max(y + S * 0.04, H * 0.36) - S * 0.02, false));
+    if (c.caption) { const n = text(c, 'Product name', c.caption, m, 0, S * 0.32, S * 0.03, ink, { fontWeight: 'bold' }, 2); layers.push({ ...n, y: bottom - S * (c.price ? 0.18 : 0.08) - n.height }); }
     if (c.price) {
       layers.push(text(c, 'Price', c.price, m, bottom - S * 0.17, copyW * 0.5, S * 0.05, ink, { fontWeight: 'bold' }, 1));
       if (c.was) layers.push(text(c, 'Original price', `was ${c.was}`, m, bottom - S * 0.11, copyW * 0.5, S * 0.026, c.scene ? soft : '#777777', {}, 1));
     }
     layers.push(...button(c, m, bottom - S * 0.06, S * 0.3, S * 0.065, ink, 'left'));
     return { background: bg, layers };
+  },
+};
+
+// ---- cinematic editorial: a magazine page with a large serif headline low on a dark picture
+const editorial: LayoutDef = {
+  id: 'editorial', label: 'Cinematic editorial',
+  build: (i) => {
+    const c = ctx(i), { W, H, S } = c, m = S * 0.07, fg = '#FFFFFF', soft = '#E4DED4';
+    const bg = { type: 'radial' as const, color: '#3A322B', color2: '#0B0A09' };
+    const serif = c.b.brand.headingFont || 'Playfair Display', bottom = H - m - (c.tall ? H * 0.06 : 0), top = c.tall ? H * 0.08 : m;
+    const w = c.landscape ? W * 0.42 : W - 2 * m, y0 = c.landscape ? H * 0.3 : bottom - S * (c.price ? 0.42 : 0.36);
+    const head = text(c, 'Headline', c.headline, m, y0, w, S * (c.landscape ? 0.12 : 0.105), fg, { fontFamily: serif, uppercase: c.upper(false), letterSpacing: -1 });
+    const copy = [head, ...(c.sub ? [text(c, 'Subheadline', c.sub, m, y0 + head.height + S * 0.015, w * 0.85, S * 0.032, soft, { lineHeight: 1.35, italic: true }, 2)] : [])];
+    const row = bottom - S * 0.085, half = w * 0.56, fitted = shrinkTo(copy, row - S * 0.045);
+    const drop = c.landscape ? 0 : row - S * 0.045 - Math.max(...fitted.map((l) => l.y + l.height)); // short copy rests on the rule
+    return { background: bg, layers: [
+      ...product(c, c.landscape ? W * 0.5 : W * 0.14, c.landscape ? H * 0.1 : top + S * 0.09, c.landscape ? W * 0.45 : W * 0.72, c.landscape ? H * 0.8 : y0 - top - S * 0.13),
+      ...(c.caption || c.p ? [text(c, 'Product name', c.caption || c.p!.category || c.b.name, m, top, W * (c.landscape ? 0.42 : 0.6), S * 0.028, fg, { uppercase: true, letterSpacing: S * 0.004, fontWeight: 'bold' }, 1)] : []),
+      ...logo(c, W - m - S * 0.17, top - S * 0.02, S * 0.08),
+      ...fitted.map((l) => ({ ...l, y: l.y + drop })),
+      L({ type: 'shape', name: 'Rule', shape: 'rect', x: m, y: row - S * 0.015, width: w, height: Math.max(1, S * 0.002), fill: c.accent }),
+      ...(c.price ? [text(c, 'Price', c.price, m, row, half, S * 0.05, fg, { fontFamily: serif }, 1)] : []),
+      ...(c.was || c.kicker ? [text(c, 'Offer', [c.was && `was ${c.was}`, c.kicker].filter(Boolean).join('  ·  '), m, row + S * (c.price ? 0.06 : 0.012), half, S * 0.025, soft, {}, 1)] : []),
+      text(c, 'Call to action', `${c.cta}  →`, m + half, row + S * 0.012, w - half, S * 0.03, fg, { align: 'right', fontWeight: 'bold', uppercase: true, letterSpacing: S * 0.002 }, 1),
+    ] };
   },
 };
 
@@ -346,7 +376,7 @@ const promo: LayoutDef = {
   },
 };
 
-export const LAYOUTS: LayoutDef[] = [promo, bold, clean, split, sale, spotlight, minimal];
+export const LAYOUTS: LayoutDef[] = [promo, bold, clean, split, sale, spotlight, minimal, editorial];
 
 /** Background treatments drawn as editable layers behind the layout. */
 function decorate(doc: Doc, c: C, style: Concept['background']): Doc {
@@ -381,21 +411,24 @@ export function productSlot(i: LayoutInput & { concept: Concept }) {
   return { left, top, width: Math.min(1, (l.x + l.width) / W) - left, height: Math.min(1, (l.y + l.height) / H) - top };
 }
 
+export type SceneImage = { id: string; withProduct: boolean; light?: boolean };
+
 /** A concept over an AI photo scene. When the scene already shows the product (withProduct), the layout leaves the photo out. */
-export function buildScene(i: LayoutInput & { concept: Concept }, bg: { id: string; withProduct: boolean }): Doc {
+export function buildScene(i: LayoutInput & { concept: Concept }, bg: SceneImage): Doc {
   const { W, H, S, landscape } = ctx(i), own = ['promo', 'clean', 'split'].includes(i.concept.layout); // these bring their own shading or panels
-  const doc = buildConcept({ ...i, scene: true, concept: { ...i.concept, background: 'layout' },
+  const light = !!bg.light && i.concept.layout === 'minimal'; // dark copy on a bright scene
+  const doc = buildConcept({ ...i, scene: light ? 'light' : true, concept: { ...i.concept, background: 'layout' },
     ...(bg.withProduct ? { productAssetId: null, product: i.product && { ...i.product, imageAssetId: null } } : {}) });
-  const background = { type: 'solid' as const, color: '#111111', assetId: bg.id, overlay: 0.12 };
+  const background = { type: 'solid' as const, color: '#111111', assetId: bg.id, overlay: light ? 0 : 0.12 };
   if (own) return { background, layers: doc.layers };
   // darken only the areas beside the product, and give the copy a shadow, so it reads on a bright photo
   const s = productSlot(i) ?? { left: 0.3, top: 0.3, width: 0.4, height: 0.4 };
   const shade = (x: number, y: number, width: number, height: number, gradientAngle: number) =>
-    L({ type: 'shape', name: 'Text shade', shape: 'rect', x, y, width, height, fill: '#000000', fill2: 'transparent', gradientAngle, opacity: 0.8 });
+    L({ type: 'shape', name: 'Text shade', shape: 'rect', x, y, width, height, fill: light ? '#FFFFFF' : '#000000', fill2: light ? '#FFFFFF00' : 'transparent', gradientAngle, opacity: 0.8 });
   const end = s.left + s.width, foot = s.top + s.height;
   const shades = !landscape ? [shade(0, 0, W, H * (s.top + 0.06), 180), shade(0, H * (foot - 0.06), W, H * (1.06 - foot), 0)]
     : s.left > 1 - end ? [shade(0, 0, W * (s.left + 0.06), H, 90)] : [shade(W * (end - 0.06), 0, W * (1.06 - end), H, 270)];
-  return { background, layers: [...shades, ...doc.layers.map((l) => (l.type === 'text' && !['Button text', 'Sale headline'].includes(l.name ?? '') ? { ...l, ...pop(S) } : l))] };
+  return { background, layers: [...shades, ...doc.layers.map((l) => (!light && l.type === 'text' && !['Button text', 'Sale headline'].includes(l.name ?? '') ? { ...l, ...pop(S) } : l))] };
 }
 
 /** Free, local variations (no AI): rotate layouts, backgrounds, brand colour pairings and price-tag styles. */

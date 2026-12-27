@@ -106,6 +106,37 @@ test('AI access: permissions, other businesses, unconfigured server, bad input',
   assert.equal((await call('GET', '/api/integrations', owner, undefined, noAi)).body.ai.configured, false);
 });
 
+test('three directions: one plan, three different briefs and scenes; saved offer kept, invented numbers and misspelt names replaced', async () => {
+  const own = await buildApp(db, { ai: fakeAi }); // its own rate limits
+  const call2 = (u: string, payload: object) => call('POST', u, owner, payload, own);
+  const url = `/api/businesses/${biz}/creative/concepts`, body = { ...brief(), directions: true };
+  const brief1 = { subheadline: '', rationale: 'r' };
+  next = { text: JSON.stringify({ minimalist: { ...brief1, headline: 'Quiet by design', scene: 'A white plinth' }, commercial: { ...brief1, headline: 'Now 70% off', scene: 'A red stage' }, editorial: { ...brief1, headline: 'The Samsnug evening', scene: '' } }) };
+  const n = calls.length, r = await call2(url, body);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(calls.length, n + 1); assert.match(calls.at(-1)!.system, /creative director/);
+  const c = r.body.concepts;
+  assert.deepEqual(c.map((x: any) => [x.direction, x.layout, x.headline]), [['minimalist', 'minimal', 'Quiet by design'], ['commercial', 'bold', 'Samsung 55" TV'], ['editorial', 'editorial', 'Samsung 55" TV']]);
+  assert.ok(c.every((x: any) => x.offer === 'Save R2 000'));
+  assert.equal(new Set(c.map((x: any) => x.scene)).size, 3); assert.ok(c[2].scene.length > 10, 'built-in scene when the model gives none');
+  assert.equal((await call2(url, body)).body.cached, true);
+  next = { text: '{}' };
+  assert.equal((await call2(url, { ...body, fresh: true })).status, 502);
+
+  // the scenes: each direction sends its own prompt
+  const jpeg = await sharp({ create: { width: 64, height: 64, channels: 3, background: '#f4f1ea' } }).jpeg().toBuffer();
+  const prompts: string[] = [], real = globalThis.fetch;
+  process.env.CLOUDFLARE_ACCOUNT_ID = 'a'; process.env.CLOUDFLARE_API_TOKEN = 't';
+  globalThis.fetch = (async (_u: any, o: any) => { prompts.push(String(o.body.get('prompt'))); return Response.json({ result: { image: jpeg.toString('base64') } }); }) as any;
+  try {
+    const out = await Promise.all(c.map((x: any) => call2(`/api/businesses/${biz}/creative/background`, { width: 1080, height: 1080, direction: x.direction, scene: x.scene })));
+    assert.deepEqual(out.map((o) => [o.status, o.body.light]), [[201, true], [201, true], [201, true]]);
+    assert.equal(new Set(prompts).size, 3);
+    assert.ok(prompts.some((q) => /A white plinth.*minimalist/i.test(q)) && prompts.some((q) => /A red stage.*retail/i.test(q)) && prompts.every((q) => /No text/.test(q)));
+    assert.equal((await call2(`/api/businesses/${biz}/creative/background`, { direction: 'cubist' })).status, 400);
+  } finally { globalThis.fetch = real; delete process.env.CLOUDFLARE_ACCOUNT_ID; delete process.env.CLOUDFLARE_API_TOKEN; await own.close(); }
+});
+
 test('background removal: local model, cached per image, scoped to the workspace', { skip: !cutoutAvailable() && 'model not installed (npm run models)' }, async () => {
   const r = await call('POST', `/api/assets/${asset}/cutout`, owner);
   assert.equal(r.status, 201, JSON.stringify(r.body));

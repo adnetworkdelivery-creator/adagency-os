@@ -235,6 +235,7 @@ label.inline { display: flex; align-items: center; gap: 8px; }
 label.inline select, label.inline input[type=checkbox] { width: auto; }
 .concept-card { display: grid; gap: 6px; width: 258px; align-content: start; }
 .concept-card small { line-height: 1.35; }
+.concept-card.wide { width: 318px; }
 
 /* Stage 5: media library */
 .toolbar { display: flex; gap: 8px; margin-bottom: 12px; }
