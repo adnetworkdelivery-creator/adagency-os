@@ -77,16 +77,20 @@ export function fluxSize(width: number, height: number) {
   return { width: r(width), height: r(height) };
 }
 
+/** Where a layout draws its product, as fractions of the poster; this default is the middle band. */
+const DEFAULT_SLOT: Box = { left: 0.14, top: 0.33, width: 0.72, height: 0.36 };
+
 /**
- * The product placed where the poster layout leaves room for it (centred, up to 72% of the width, between 33% and 69% of the height)
+ * The product placed in the poster layout's product area (centred, standing on its bottom edge)
  * on a blank canvas the poster's shape, max 512px (the model's reference limit). The model keeps this composition and paints the scene around it.
  */
-export async function productReference(photo: Buffer, width: number, height: number) {
+export async function productReference(photo: Buffer, width: number, height: number, slot: Box = DEFAULT_SLOT) {
   const k = 512 / Math.max(width, height), cw = Math.round(width * k), ch = Math.round(height * k);
-  const item = await sharp(photo).rotate().resize(Math.round(cw * 0.72), Math.round(ch * 0.36), { fit: 'inside' }).png().toBuffer();
+  const item = await sharp(photo).rotate().resize(Math.max(1, Math.round(cw * slot.width)), Math.max(1, Math.round(ch * slot.height)), { fit: 'inside' }).png().toBuffer();
   const meta = await sharp(item).metadata();
   // where the product sits, as fractions of the canvas (the same in the generated scene, whatever its pixel size)
-  const box = { left: (cw - meta.width!) / 2 / cw, top: (ch * 0.69 - meta.height!) / ch, width: meta.width! / cw, height: meta.height! / ch };
+  const inside = (v: number, size: number, max: number) => Math.min(Math.max(0, v), max - size);
+  const box = { left: inside(cw * (slot.left + slot.width / 2) - meta.width! / 2, meta.width!, cw) / cw, top: inside(ch * (slot.top + slot.height) - meta.height!, meta.height!, ch) / ch, width: meta.width! / cw, height: meta.height! / ch };
   const png = await sharp({ create: { width: cw, height: ch, channels: 3, background: '#ffffff' } })
     .composite([{ input: item, left: Math.round(box.left * cw), top: Math.round(box.top * ch) }]).png().toBuffer();
   return { png, box };
@@ -137,7 +141,7 @@ export function backgroundPrompt(b: { name: string; industry?: string; brand?: {
     withProduct
       ? `Professional advertising photo for ${b.name}: replace the white background of image 0 with a scene that suits the product${what ? ` (${what})` : ''}. Keep the product exactly as it is in image 0: same position, size, shape, colours and markings. Realistic lighting, reflections and a soft contact shadow so it sits naturally in the scene`
       : `Background scene for an advertising poster for ${b.name}${b.industry ? `, a ${b.industry} business` : ''}${what ? `, a setting that suits ${what}, with clear empty space in the centre where the product will be placed` : ''}`,
-    'Keep the top third and the bottom quarter of the image calm and uncluttered (they hold text)',
+    withProduct ? 'Keep everything away from the product calm and uncluttered (it holds text)' : 'Keep the top third and the bottom quarter of the image calm and uncluttered (they hold text)',
     b.brand?.style && `Style: ${b.brand.style}`,
     'Professional commercial photography, rich colours, shallow depth of field, high detail. No text, no letters, no words, no added logos, no people',
   ].filter(Boolean).join('. ');
@@ -253,10 +257,13 @@ export async function creativeRoutes(app: FastifyInstance, { requirePerm, tenant
     schema: { ...idParams, body: { type: 'object', additionalProperties: false, properties: {
       productId: { anyOf: [{ type: 'null' }, uuid] }, instruction: { type: 'string', maxLength: 600 },
       width: { type: 'integer', minimum: 100, maximum: 8000 }, height: { type: 'integer', minimum: 100, maximum: 8000 },
+      slot: { type: 'object', additionalProperties: false, required: ['left', 'top', 'width', 'height'], properties: {
+        left: { type: 'number', minimum: 0, maximum: 1 }, top: { type: 'number', minimum: 0, maximum: 1 }, width: { type: 'number', minimum: 0.05, maximum: 1 }, height: { type: 'number', minimum: 0.05, maximum: 1 },
+      } },
     } } },
   }, async (req, reply) => {
     const { id } = req.params as { id: string };
-    const body = req.body as { productId?: string | null; instruction?: string; width?: number; height?: number };
+    const body = req.body as { productId?: string | null; instruction?: string; width?: number; height?: number; slot?: Box };
     const { b, p } = await tenant(req, async (tx) => {
       const b = (await tx.query('SELECT name, industry, brand FROM businesses WHERE id = $1 AND archived_at IS NULL', [id])).rows[0];
       if (!b) throw new HttpError(404, 'Business not found');
@@ -273,7 +280,7 @@ export async function creativeRoutes(app: FastifyInstance, { requirePerm, tenant
     const cut = p?.cut_key ? await readFileBuffer(p.cut_key).catch(() => null)
       : p?.storage_key && cutoutAvailable() ? await readFileBuffer(p.storage_key).then(removeBackground).catch(() => null) : null;
     const original = !cut && p?.storage_key ? await readFileBuffer(p.storage_key).catch(() => null) : null;
-    const ref = cut || original ? await productReference((cut ?? original)!, W, H).catch(() => null) : null;
+    const ref = cut || original ? await productReference((cut ?? original)!, W, H, body.slot).catch(() => null) : null;
     let buf: Buffer;
     try { buf = await fluxImage(backgroundPrompt(b, p, body.instruction, !!ref), { image: ref?.png, ...fluxSize(W, H) }); } catch (e) {
       req.log.error(e);

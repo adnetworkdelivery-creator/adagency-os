@@ -66,7 +66,7 @@ test('AI concepts: brief sent with product photo, output clamped, cost logged', 
   assert.equal(r.body.costUsd, 0.052); // 3000 × $4/M + 2000 × $20/M
   assert.equal(r.body.concepts.length, 2); // count 3, the one without a headline dropped, the 4th cut off
   const bad = r.body.concepts[1];
-  assert.deepEqual([bad.layout, bad.background, bad.badge, bad.primary, bad.accent, bad.uppercase], ['bold', 'layout', 'burst', '#E30613', '#FFD400', false]);
+  assert.deepEqual([bad.layout, bad.background, bad.badge, bad.primary, bad.accent, bad.uppercase], ['promo', 'layout', 'burst', '#E30613', '#FFD400', false]);
   assert.ok(bad.headline.length <= 80);
   const sent = calls[0];
   assert.equal(sent.content[0].type, 'image');

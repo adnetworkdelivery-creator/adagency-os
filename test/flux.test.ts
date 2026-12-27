@@ -76,6 +76,14 @@ test('productReference puts the product in the poster\'s middle band on a white 
   assert.ok(Math.abs(box.left * 410 - x0) <= 1 && Math.abs(box.top * 512 - y0) <= 1 && Math.abs(box.width * 410 - (x1 - x0 + 1)) <= 1, 'box matches the pixels');
 });
 
+test('productReference follows the layout\'s product area and never leaves the canvas', async () => {
+  const red = await sharp({ create: { width: 400, height: 200, channels: 3, background: '#ff0000' } }).png().toBuffer();
+  const { box } = await productReference(red, 1000, 1000, { left: 0.5, top: 0.1, width: 0.4, height: 0.4 });
+  assert.ok(Math.abs(box.left - 0.5) < 0.01 && Math.abs(box.top + box.height - 0.5) < 0.01, JSON.stringify(box));
+  const { box: edge } = await productReference(red, 1000, 1000, { left: 0.9, top: 0.9, width: 1, height: 1 });
+  assert.ok(edge.left >= 0 && edge.top >= 0 && edge.left + edge.width <= 1 && edge.top + edge.height <= 1, JSON.stringify(edge));
+});
+
 test('overlayProduct lays the sharp cut-out over the redrawn product it finds, else where the product was placed', async () => {
   const scene = await sharp({ create: { width: 1000, height: 1000, channels: 3, background: '#0000ff' } }).jpeg().toBuffer();
   const cut = await sharp({ create: { width: 200, height: 100, channels: 4, background: '#ff0000ff' } }).png().toBuffer();

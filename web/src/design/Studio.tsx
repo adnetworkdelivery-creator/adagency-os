@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api, uploadImage, type Asset, type Business, type Concept, type Me, type Product } from '../api.ts';
 import { Page, useLoad, useActiveBusiness } from '../ui.tsx';
 import { type Design, type Doc, FORMATS } from './types.ts';
-import { LAYOUTS, blankDoc, buildConcept, quickConcepts } from './layouts.ts';
+import { LAYOUTS, blankDoc, buildConcept, buildScene, productSlot, quickConcepts } from './layouts.ts';
 import { LayoutCard } from './Editor.tsx';
 import { DesignPreview } from './render.tsx';
 
@@ -156,7 +156,8 @@ function Variations({ business, product, W, H, busy, onOpen, onSaveAll }: {
         const ids: { id: string; withProduct: boolean }[] = [];
         for (let i = 0; i < list.length; i++) {
           setWorking(`Drawing AI background ${i + 1} of ${list.length}…`);
-          ids.push(await api<Asset & { withProduct: boolean }>('POST', `/businesses/${business.id}/creative/background`, { productId: product?.id ?? null, instruction, width: W, height: H }));
+          ids.push(await api<Asset & { withProduct: boolean }>('POST', `/businesses/${business.id}/creative/background`, {
+            productId: product?.id ?? null, instruction, width: W, height: H, slot: productSlot({ width: W, height: H, business, product, concept: list[i] }) ?? undefined }));
           setBgs([...ids]);
         }
       }
@@ -165,13 +166,8 @@ function Variations({ business, product, W, H, busy, onOpen, onSaveAll }: {
   };
   const photoId = cutout ? cutoutId : null;
   const docs = concepts.map((c, i) => {
-    const bg = bgs[i];
-    if (!bg) return { c, doc: buildConcept({ width: W, height: H, business, product, concept: c, productAssetId: photoId }) };
-    // Dark base colour so the layout picks white text; the photo is darkened a little (less for promo, whose text has its own outline and shadow).
-    // When the AI scene already shows the product, the layout leaves the photo out.
-    const doc = buildConcept({ width: W, height: H, business, product: bg.withProduct && product ? { ...product, imageAssetId: null } : product,
-      concept: { ...c, primary: '#111111', background: 'layout' }, productAssetId: bg.withProduct ? null : photoId });
-    return { c, doc: { ...doc, background: { ...doc.background, type: 'solid' as const, assetId: bg.id, overlay: c.layout === 'promo' ? 0.12 : 0.35 } } };
+    const input = { width: W, height: H, business, product, concept: c, productAssetId: photoId };
+    return { c, doc: bgs[i] ? buildScene(input, bgs[i]) : buildConcept(input) };
   });
   const size = Math.round(240 * Math.min(1, W / H));
   const aiTitle = integ?.ai.configured ? 'Uses the AI model set on the server. Repeating the same brief is free (cached).' : 'Set OLLAMA_URL (free) or ANTHROPIC_API_KEY on the server to enable';
