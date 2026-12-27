@@ -10,6 +10,7 @@ import { ICONS } from './icons.ts';
 import { AdaptDialog, SafeZone, SafeZonePicker, safeOf } from '../Platforms.tsx';
 import { adaptLayers, newOverlaps, unionSafe } from '../../../shared/platforms.ts';
 import { LAYOUTS, productElements } from './layouts.ts';
+import { QualityReport, useDesignCheck } from './QualityReport.tsx';
 
 // ---------------------------------------------------------------- history (undo / redo)
 type Hist = { past: Doc[]; present: Doc; future: Doc[]; key: string; at: number };
@@ -32,6 +33,13 @@ function snapshot(stage: Konva.Stage, opts: Parameters<Konva.Stage['toDataURL']>
   const ui = stage.find('.ui');
   ui.forEach((n) => n.hide());
   try { return stage.toDataURL(opts); } finally { ui.forEach((n) => n.show()); }
+}
+
+/** The design at exactly W×H (times `mult`); scaling the on-screen canvas up can be a pixel off. */
+function fullSize(stage: Konva.Stage, W: number, H: number, mult: number, opts: { mimeType: string; quality: number }) {
+  const size = stage.size(), scale = stage.scaleX();
+  stage.size({ width: W, height: H }); stage.scale({ x: 1, y: 1 });
+  try { return snapshot(stage, { ...opts, pixelRatio: mult }); } finally { stage.size(size); stage.scale({ x: scale, y: scale }); stage.draw(); }
 }
 
 const SNAP = 8; // screen pixels
@@ -71,6 +79,8 @@ function EditorInner({ me, design }: { me: Me; design: Design }) {
   const fonts = useMemo(() => [...new Set([...docFonts(doc), business?.brand.headingFont, business?.brand.bodyFont].filter((f): f is string => !!f))], [doc, business]);
   const epoch = useFonts(fonts);
   const { width: W, height: H } = size;
+
+  const report = useDesignCheck(stageRef, doc, W, H, products.find((p) => p.id === design.productId) ?? null, business ?? null);
 
   // fit canvas into the available area
   useEffect(() => {
@@ -202,7 +212,7 @@ function EditorInner({ me, design }: { me: Me; design: Design }) {
     setSelected([]); setGuides({});
     await document.fonts.ready;
     await new Promise((r) => requestAnimationFrame(r));
-    const url = snapshot(stageRef.current!, { mimeType: `image/${type}`, quality: 0.95, pixelRatio: mult / scale });
+    const url = fullSize(stageRef.current!, W, H, mult, { mimeType: `image/${type}`, quality: 0.95 });
     const a = Object.assign(document.createElement('a'), { href: url, download: `${(name || 'design').replace(/[^\w\- ]/g, '').replace(/\s+/g, ' ').trim()}-${W * mult}x${H * mult}.${type === 'jpeg' ? 'jpg' : 'png'}` });
     a.click();
   };
@@ -217,7 +227,7 @@ function EditorInner({ me, design }: { me: Me; design: Design }) {
     await document.fonts.ready;
     await new Promise((r) => requestAnimationFrame(r));
     try {
-      await api('PUT', `/designs/${design.id}/ad-image`, { image: snapshot(stageRef.current!, { mimeType: 'image/jpeg', quality: 0.92, pixelRatio: 1 / scale }) });
+      await api('PUT', `/designs/${design.id}/ad-image`, { image: fullSize(stageRef.current!, W, H, 1, { mimeType: 'image/jpeg', quality: 0.92 }) });
       setAdMsg(`Saved for ads at ${new Date().toLocaleTimeString()}`);
       const back = params.get('back');
       if (back?.startsWith('/campaigns/')) navigate(back);
@@ -393,6 +403,7 @@ function EditorInner({ me, design }: { me: Me; design: Design }) {
         </div>
 
         <aside className="panel right">
+          <Section title="Automatic checks"><QualityReport report={report} onPick={(lid) => setSelected([lid])} /></Section>
           {!editable ? <p className="muted">You can view and export this design. Editing requires the editor role.</p>
             : one ? <LayerProps l={one} patch={(p, key) => patch([one.id], p, key)} brandColors={brandColors} textRef={textRef} onAssetAdded={assets.reload} />
             : sel.length > 1 ? <Section title={`${sel.length} layers selected`}><p className="muted small">Shift-click to add or remove layers. Drag the box to move them together.</p></Section>
@@ -573,11 +584,11 @@ function CanvasProps({ doc, update, size, setSize, brandColors, assets }: {
       {bg.type === 'linear' && <Slider label={`Angle ${bg.angle ?? 180}°`} value={bg.angle ?? 180} min={0} max={360} step={5} onChange={(v) => setBg({ angle: v }, 'angle')} />}
       <h5>Background photo</h5>
       <div className="asset-grid">
-        {assets.map((a) => <button key={a.id} className={`asset ${bg.assetId === a.id ? 'on' : ''}`} title={a.filename} onClick={() => setBg({ assetId: a.id })}><img src={assetUrl(a.id)} alt={a.filename} /></button>)}
+        {assets.map((a) => <button key={a.id} className={`asset ${bg.assetId === a.id ? 'on' : ''}`} title={a.filename} onClick={() => setBg({ assetId: a.id, productBox: undefined })}><img src={assetUrl(a.id)} alt={a.filename} /></button>)}
       </div>
       {bg.assetId && <>
         <Slider label={`Darken ${Math.round((bg.overlay ?? 0) * 100)}%`} value={bg.overlay ?? 0} min={0} max={0.9} step={0.05} onChange={(v) => setBg({ overlay: v }, 'overlay')} />
-        <button className="btn ghost" onClick={() => setBg({ assetId: null })}>Remove photo</button>
+        <button className="btn ghost" onClick={() => setBg({ assetId: null, productBox: undefined })}>Remove photo</button>
       </>}
     </Section>
     <Section title="Tips">

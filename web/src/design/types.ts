@@ -1,5 +1,6 @@
 // Mirrors server/designs.ts documentSchema. Coordinates are design pixels; every layer is a box (x, y, width, height).
-export type Background = { type: 'solid' | 'linear' | 'radial'; color: string; color2?: string; angle?: number; assetId?: string | null; overlay?: number };
+export type Background = { type: 'solid' | 'linear' | 'radial'; color: string; color2?: string; angle?: number; assetId?: string | null; overlay?: number;
+  /** Where an AI photo shows the product, as fractions of that photo. */ productBox?: { left: number; top: number; width: number; height: number } };
 
 export type Layer = {
   id: string; type: 'text' | 'image' | 'shape' | 'icon' | 'badge'; name?: string;
@@ -30,6 +31,8 @@ export const FORMATS = [
   { id: 'portrait', label: 'Feed portrait (4:5)', width: 1080, height: 1350 },
   { id: 'story', label: 'Stories / Reels / TikTok (9:16)', width: 1080, height: 1920 },
   { id: 'landscape', label: 'Link ad / website banner (1.91:1)', width: 1200, height: 628 },
+  { id: 'wide', label: 'Full HD banner (16:9)', width: 1920, height: 1080 },
+  { id: 'hero', label: 'Website hero banner (wide)', width: 1920, height: 700 },
   { id: 'a4', label: 'A4 print poster (300 dpi)', width: 2480, height: 3508 },
 ] as const;
 

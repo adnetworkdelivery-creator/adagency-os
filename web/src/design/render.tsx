@@ -203,7 +203,7 @@ export function DesignStage({ doc, width, height, scale, stageRef, epoch, editab
 }
 
 /** Read-only render, used for template previews. */
-export function DesignPreview({ doc, width, height, maxSize }: { doc: Doc; width: number; height: number; maxSize: number }) {
+export function DesignPreview({ doc, width, height, maxSize, stageRef }: { doc: Doc; width: number; height: number; maxSize: number; stageRef?: RefObject<Konva.Stage | null> }) {
   const epoch = useFonts([...new Set(doc.layers.map((l) => l.fontFamily).filter((f): f is string => !!f))]);
-  return <DesignStage doc={doc} width={width} height={height} scale={maxSize / Math.max(width, height)} epoch={epoch} />;
+  return <DesignStage doc={doc} width={width} height={height} scale={maxSize / Math.max(width, height)} epoch={epoch} stageRef={stageRef} />;
 }

@@ -174,8 +174,8 @@ label.btn { display: inline-flex; color: var(--text); font-size: 14px; }
 .layout-thumb.blank { border: 2px dashed var(--line); color: var(--muted); }
 
 .content.wide { max-width: none; padding: 0; }
-.editor { display: grid; grid-template-rows: auto 1fr; height: calc(100vh - 65px); }
-.editor-bar { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.editor { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; height: calc(100vh - 65px); }
+.editor-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .name-input { width: 280px; font-weight: 600; }
 .save-status { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .save-status.error, .save-status.conflict { color: var(--danger); }
@@ -186,7 +186,7 @@ label.btn { display: inline-flex; color: var(--text); font-size: 14px; }
 .menu summary::-webkit-details-marker { display: none; }
 .menu-list { position: absolute; right: 0; top: 110%; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 6px; z-index: 5; min-width: 260px; box-shadow: 0 10px 30px #0008; }
 .menu-list .row { justify-content: space-between; }
-.editor-body { display: grid; grid-template-columns: 280px 1fr 300px; min-height: 0; }
+.editor-body { display: grid; grid-template-columns: 280px minmax(0, 1fr) 300px; min-height: 0; }
 .panel { background: var(--panel); overflow-y: auto; padding: 12px 14px; min-height: 0; }
 .panel.left { border-right: 1px solid var(--line); }
 .panel.right { border-left: 1px solid var(--line); }
@@ -453,3 +453,8 @@ label.inline select, label.inline input[type=checkbox] { width: auto; }
   .card { border-color: #ccc; break-inside: avoid; } .muted { color: #555 !important; }
   .content { padding: 0; max-width: none; } .chart-bar { fill: #444; }
 }
+.quality { display: grid; gap: 4px; font-size: 13px; }
+.quality ul { margin: 0; padding-left: 16px; display: grid; gap: 4px; }
+.quality li { color: var(--warn); }
+.quality .linkish { all: unset; cursor: pointer; text-decoration: underline; }
+.quality .linkish:focus-visible { outline: 2px solid currentColor; }

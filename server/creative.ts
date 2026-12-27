@@ -68,13 +68,13 @@ export function ollamaCall(): AiCall | null {
 
 // ---------------------------------------------------------------- image generation
 // FLUX.2 [klein] 4B on Cloudflare Workers AI: generates a scene and can place a reference photo (the product) in it.
-// Free plan: 10,000 neurons/day; a 1024×1024 image is ~110 (26.05 per 512² output tile + 5.37 per input tile), so ~90 a day.
+// Free plan: 10,000 neurons/day; 26.05 per 512² output tile + 5.37 per input tile, so ~90 square or ~45 story/Full HD images a day.
 // Past that the call fails until 00:00 UTC; it is never billed.
 export const fluxConfigured = () => !!(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN);
 
-/** Model size for a poster: same shape, long side 1024 (model range 256–1920), multiples of 16. */
+/** Model size for a poster: same shape and close to its real pixels: short side up to 1024, long side up to 1920 (model range 256–1920), multiples of 16. */
 export function fluxSize(width: number, height: number) {
-  const k = 1024 / Math.max(width, height), r = (v: number) => Math.max(256, Math.round((v * k) / 16) * 16);
+  const k = Math.min(1, 1024 / Math.min(width, height), 1920 / Math.max(width, height)), r = (v: number) => Math.max(256, Math.round((v * k) / 16) * 16);
   return { width: r(width), height: r(height) };
 }
 
@@ -342,7 +342,7 @@ export async function creativeRoutes(app: FastifyInstance, { requirePerm, tenant
       return r.rows[0];
     });
     // withProduct: the image already shows the product, so the layout must not paste the photo again
-    return reply.status(201).send({ ...row, withProduct: !!ref, light });
+    return reply.status(201).send({ ...row, withProduct: !!ref, light, productBox: ref?.box });
   });
 
   // ---------- AI art director: creative concepts ----------

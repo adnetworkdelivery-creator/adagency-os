@@ -1,11 +1,31 @@
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import type Konva from 'konva';
 import { api, type Asset, type Business, type Concept, type Product } from '../api.ts';
 import { useLoad } from '../ui.tsx';
 import type { Doc } from './types.ts';
 import { buildConcept, buildScene, productSlot, type SceneImage } from './layouts.ts';
 import { DesignPreview } from './render.tsx';
+import { QualityReport, useDesignCheck } from './QualityReport.tsx';
 import type { Integrations } from './Studio.tsx';
 import { DIRECTIONS, directionConcepts } from '../../../shared/directions.ts';
+
+type Input = Parameters<typeof buildConcept>[0];
+const build = (input: Input, scene?: SceneImage) => (scene ? buildScene(input, scene) : buildConcept(input));
+
+/** One design with its automatic checks. */
+function ConceptCard({ input, scene, checking, disabled, onOpen }: { input: Input; scene?: SceneImage; checking: boolean; disabled: boolean; onOpen: () => void }) {
+  const stage = useRef<Konva.Stage>(null), { width, height, business, product = null, concept, productAssetId } = input;
+  const doc = useMemo(() => build(input, scene), [width, height, business, product, concept, productAssetId, scene]);
+  const report = useDesignCheck(stage, doc, width, height, product, business);
+  return <>
+    <button className="layout-card" disabled={disabled} onClick={onOpen} aria-label={`Save all and edit ${concept.name}`}>
+      <div className="layout-thumb"><DesignPreview doc={doc} width={width} height={height} maxSize={300} stageRef={stage} /></div>
+      <span>{concept.name}</span>
+    </button>
+    <small className="muted">{concept.rationale}</small>
+    {checking && <QualityReport report={report} />}
+  </>;
+}
 
 type Card = { concept: Concept; scene?: SceneImage; status: 'drawing' | 'ready'; error?: string };
 
@@ -58,9 +78,8 @@ export function ThreeConcepts({ business, product, W, H, busy, onSave }: {
     if (canDraw) await Promise.all(list.map((c, i) => draw(i, c, cut)));
   };
 
-  const doc = (c: Card) => (c.scene ? buildScene(input(c.concept), c.scene) : buildConcept(input(c.concept)));
   const drawing = cards.some((c) => c.status === 'drawing'), locked = !!working || drawing || busy;
-  const items = () => cards.map((c) => ({ doc: doc(c), label: c.concept.name }));
+  const items = () => cards.map((c) => ({ doc: build(input(c.concept), c.scene), label: c.concept.name }));
 
   return (
     <div className="variations">
@@ -78,11 +97,7 @@ export function ThreeConcepts({ business, product, W, H, busy, onSave }: {
         <div className="layout-grid">
           {cards.map((c, i) => (
             <div key={c.concept.direction} className="concept-card wide">
-              <button className="layout-card" disabled={locked} onClick={() => onSave(items(), i)} aria-label={`Save all and edit ${c.concept.name}`}>
-                <div className="layout-thumb"><DesignPreview doc={doc(c)} width={W} height={H} maxSize={300} /></div>
-                <span>{c.concept.name}</span>
-              </button>
-              <small className="muted">{c.concept.rationale}</small>
+              <ConceptCard input={input(c.concept)} scene={c.scene} checking={c.status === 'ready'} disabled={locked} onOpen={() => onSave(items(), i)} />
               <div role="status">{c.status === 'drawing' ? <small><span className="spinner" /> Drawing the scene…</small> : c.error && <small className="error-text">{c.error}</small>}</div>
               {canDraw && <button className="btn tiny" disabled={c.status === 'drawing' || !!working || busy} onClick={() => draw(i, c.concept)}>{c.error && !c.scene ? 'Try again' : 'New scene'}</button>}
             </div>

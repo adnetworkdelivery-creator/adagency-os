@@ -21,6 +21,7 @@ export const PLACEMENTS: Placement[] = [
   { id: 'tiktok', label: 'TikTok', width: 1080, height: 1920, kinds: ['video'], safe: { top: 0.07, bottom: 0.2, left: 0.06, right: 0.12 }, maxSeconds: 60, maxVideoMB: 500, maxImageMB: null, note: 'Right side holds the like/share buttons. 9–15 s performs best; up to 60 s recommended.' },
   { id: 'yt_shorts', label: 'YouTube Shorts', width: 1080, height: 1920, kinds: ['video'], safe: { top: 0.08, bottom: 0.2, left: 0.06, right: 0.12 }, maxSeconds: 60, maxVideoMB: null, maxImageMB: null, note: 'Up to 60 s is recommended for Shorts ads.' },
   { id: 'web_video', label: 'Website / YouTube video (16:9)', width: 1920, height: 1080, kinds: ['image', 'video'], safe: NONE, maxSeconds: null, maxVideoMB: null, maxImageMB: null, note: 'Full HD hero video or banner.' },
+  { id: 'web_hero', label: 'Website hero banner', width: 1920, height: 700, kinds: ['image'], safe: NONE, maxSeconds: null, maxVideoMB: null, maxImageMB: null, note: 'Wide strip across the top of a page. Phones usually crop the sides.' },
   { id: 'web_banner', label: 'Website banner / link ad (1.91:1)', width: 1200, height: 628, kinds: ['image'], safe: NONE, maxSeconds: null, maxVideoMB: null, maxImageMB: 30, note: 'Also the Facebook link-ad image size.' },
   { id: 'web_mrec', label: 'Website display ad 300×250', width: 300, height: 250, kinds: ['image'], safe: NONE, maxSeconds: null, maxVideoMB: null, maxImageMB: 0.15, note: 'Ad networks usually cap this size at 150 KB: export as JPG.' },
 ];
