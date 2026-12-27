@@ -13,7 +13,7 @@ const fields = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); return O
 
 export const Logo = ({ b, size = 40 }: { b: Pick<Business, 'name' | 'logoAssetId' | 'brand'>; size?: number }) => b.logoAssetId
   ? <img className="biz-logo" src={assetUrl(b.logoAssetId)} alt="" width={size} height={size} />
-  : <span className="biz-logo biz-initial" style={{ width: size, height: size, background: b.brand.colors?.[0]?.hex ?? '#2a2350' }} aria-hidden>{b.name[0]?.toUpperCase()}</span>;
+  : <span className="biz-logo biz-initial" style={{ width: size, height: size, background: b.brand.colors?.[0]?.hex ?? '#16203a' }} aria-hidden>{b.name[0]?.toUpperCase()}</span>;
 
 // ---------------------------------------------------------------- list
 export function BusinessList({ me }: { me: Me }) {
@@ -186,7 +186,7 @@ function BrandPreview({ b, brand }: { b: Business; brand: Brand }) {
         <div style={{ fontFamily: brand.bodyFont || undefined }} className="bp-body">{brand.tagline || 'Your tagline appears here'}</div>
         <span className="bp-cta" style={{ background: secondary, color: primary, fontFamily: brand.bodyFont || undefined }}>Shop now</span>
       </div>
-      <small className="muted">A quick check of your colours and fonts. The Design Studio (Stage 3) builds real ads from this profile.</small>
+      <small className="muted">A quick check of your colours and fonts. The Poster Studio builds real ads from this profile.</small>
     </div>
   );
 }

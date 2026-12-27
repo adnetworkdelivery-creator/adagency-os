@@ -94,3 +94,19 @@ test('duplicate and delete', async () => {
   const actions = (await call('GET', '/api/audit', owner)).body.map((e: any) => e.action);
   for (const a of ['design.created', 'design.renamed', 'design.duplicated', 'design.deleted']) assert.ok(actions.includes(a), a);
 });
+
+test('generation history: kept per business, paged, validated and staff only', async () => {
+  const url = `/api/businesses/${biz}/generations`, set = (n: string, a = asset) => ({ width: 1080, height: 1080, brief: 'Weekend', items: [{ name: n, document: doc(a) }, { name: 'B', document: doc() }] });
+  for (let i = 0; i < 11; i++) assert.equal((await call('POST', url, owner, set(`A${i}`))).status, 201);
+  const first = (await call('GET', url, owner)).body;
+  assert.deepEqual([first.length, first[0].items[0].name, first[0].brief, first[0].createdBy], [10, 'A10', 'Weekend', 'x']);
+  assert.deepEqual(first[0].items[0].document, doc(asset)); // exactly what was made
+  assert.deepEqual((await call('GET', `${url}?before=${first[9].createdAt}`, owner)).body.map((g: any) => g.items[0].name), ['A0']);
+  assert.equal((await call('GET', `/api/businesses/${other}/generations`, owner)).body.length, 0);
+  assert.equal((await call('POST', url, owner, set('x', otherAsset))).status, 400); // another business's image
+  assert.equal((await call('POST', url, owner, { ...set('x'), items: [] })).status, 400);
+  assert.equal((await call('GET', url, viewer)).status, 403);
+  assert.equal((await call('POST', url, viewer, set('x'))).status, 403);
+  assert.equal((await call('POST', url, outsider, set('x'))).status, 404);
+  assert.equal((await call('GET', url, outsider)).body.length, 0);
+});

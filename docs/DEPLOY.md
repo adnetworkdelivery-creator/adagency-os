@@ -1,4 +1,4 @@
-# Deploying AdAgency OS
+# Deploying AD Network Social Studio
 
 One Linux server with Docker runs the whole platform: Postgres, the app, a separate job worker and Caddy for HTTPS.
 Tested with Docker 29 and Compose v2 on Ubuntu 24.04.

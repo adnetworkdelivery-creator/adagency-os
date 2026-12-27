@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, uploadImage, type Asset, type Business, type Concept, type Me, type Product } from '../api.ts';
 import { Page, useLoad, useActiveBusiness } from '../ui.tsx';
 import { type Design, type Doc, FORMATS } from './types.ts';
@@ -7,37 +7,60 @@ import { LAYOUTS, blankDoc, buildConcept, buildScene, productSlot, quickConcepts
 import { LayoutCard } from './Editor.tsx';
 import { DesignPreview } from './render.tsx';
 import { ThreeConcepts } from './Concepts.tsx';
+import { Compare, type CompareItem } from './Compare.tsx';
+import { History, remember } from './History.tsx';
 
 export type Integrations = { ai: { configured: boolean; model: string }; cutout: { available: boolean }; imageGen: { configured: boolean } };
 type ConceptResult = { concepts: Concept[]; cached: boolean; costUsd: number; model: string };
 const QUICK = 'Brand layout variation (no AI).';
 
-/** Graphic Design Studio: the designs of the business selected in the top bar. */
+/** Poster Studio: the designs of the business selected in the top bar. */
 export function DesignStudio({ me }: { me: Me }) {
   const [bizId] = useActiveBusiness(me.activeWorkspace!.id);
   const business = useLoad<Business>(bizId ? `/businesses/${bizId}` : null);
   const designs = useLoad<Design[]>(bizId ? `/businesses/${bizId}/designs` : null);
-  const [creating, setCreating] = useState(false);
   const canWrite = me.permissions.includes('business:write');
+  const [params, setParams] = useSearchParams();
+  const [creating, setCreating] = useState(canWrite && params.has('new'));
+  const history = canWrite && params.get('view') === 'history';
+  const [picked, setPicked] = useState<string[]>([]);
+  const [comparing, setComparing] = useState<CompareItem[] | null>(null);
+  const nav = useNavigate();
 
-  if (!bizId || business.error) return <Page title="Graphic Design Studio"><div className="card empty">Choose a business in the top bar to see and create its designs, or <Link to="/businesses">open one from the list</Link>.</div></Page>;
+  if (!bizId || business.error) return <Page title="Poster Studio"><div className="card empty">Choose a business in the top bar to see and create its designs, or <Link to="/businesses">open one from the list</Link>.</div></Page>;
   if (!business.data) return <div className="muted">Loading…</div>;
   const b = business.data;
 
   const act = async (fn: () => Promise<unknown>) => { try { await fn(); designs.reload(); } catch (e) { alert((e as Error).message); } };
 
+  const chosen = picked.filter((id) => designs.data?.some((d) => d.id === id));
+  const compare = async () => {
+    const full = await Promise.all(chosen.map((id) => api<Design>('GET', `/designs/${id}`)));
+    setComparing(full.map((d) => ({ key: d.id, name: d.name, note: <small className="muted">{d.width}×{d.height}</small>, doc: d.document, width: d.width, height: d.height,
+      actions: <button className="btn primary" onClick={() => nav(`/studio/design/${d.id}`)}>{canWrite ? 'Edit' : 'Open'}</button> })));
+  };
+
   return (
-    <Page title="Graphic Design Studio" subtitle={`${b.name} · posters, ads and banners. Every design stays fully editable.`}
-      actions={canWrite && !creating && <button className="btn primary" onClick={() => setCreating(true)}>+ New design</button>}>
+    <Page title="Poster Studio" subtitle={`Posters, ads and banners for ${b.name}. Every design stays editable.`}
+      actions={canWrite && !creating && <button className="btn primary" onClick={() => setCreating(true)}>New poster</button>}>
       {creating && <NewDesign business={b} onCancel={() => setCreating(false)} onSaved={() => { setCreating(false); designs.reload(); }} />}
-      {designs.data?.length === 0 && !creating && <div className="card empty">No designs yet for {b.name}. {canWrite && 'Click “New design” and pick a product, a format and a layout.'}</div>}
+      {canWrite && !creating && <div className="tabs small">
+        <button className={`tab ${history ? '' : 'active'}`} aria-current={!history} onClick={() => setParams({})}>Saved designs</button>
+        <button className={`tab ${history ? 'active' : ''}`} aria-current={history} onClick={() => setParams({ view: 'history' })}>History</button>
+      </div>}
+      {history && !creating ? <History key={b.id} businessId={b.id} onSave={async (body) => { try { nav(`/studio/design/${(await api<Design>('POST', `/businesses/${b.id}/designs`, body)).id}`); } catch (e) { alert((e as Error).message); } }} /> : <>
+      {(designs.data?.length ?? 0) > 1 && <div className="row compare-bar"><span className="muted">Tick two or three designs to compare them.</span>
+        <button className="btn" disabled={chosen.length < 2} onClick={() => act(compare)}>Compare{chosen.length > 1 ? ` ${chosen.length} designs` : ''}</button></div>}
+      {designs.data?.length === 0 && !creating && <div className="card empty">No designs yet for {b.name}. {canWrite && 'Click “New poster” and pick a product and a size.'}</div>}
       <div className="design-grid">
         {designs.data?.map((d) => (
           <div key={d.id} className="card design-card">
             <Link to={`/studio/design/${d.id}`} className="design-thumb">{d.thumbnail ? <img src={d.thumbnail} alt="" /> : d.document ? <DesignPreview doc={d.document} width={d.width} height={d.height} maxSize={180} /> : <span className="muted">No preview</span>}</Link>
             <div className="design-meta">
               <Link to={`/studio/design/${d.id}`}><b>{d.name}</b></Link>
-              <small className="muted">{d.width}×{d.height} · {new Date(d.updatedAt).toLocaleDateString()}</small>
+              <small className="muted">{d.width}×{d.height}, {new Date(d.updatedAt).toLocaleDateString()}</small>
+              {designs.data!.length > 1 && <label className="check"><input type="checkbox" checked={chosen.includes(d.id)} disabled={chosen.length === 3 && !chosen.includes(d.id)}
+                onChange={(e) => setPicked(e.target.checked ? [...chosen, d.id] : chosen.filter((x) => x !== d.id))} aria-label={`Compare ${d.name}`} />Compare</label>}
               {canWrite && <div className="row">
                 <button className="btn ghost tiny" onClick={() => act(() => api('POST', `/designs/${d.id}/duplicate`))}>Duplicate</button>
                 <button className="btn ghost tiny danger" onClick={() => confirm(`Delete “${d.name}”?`) && act(() => api('DELETE', `/designs/${d.id}`))}>Delete</button>
@@ -45,7 +68,8 @@ export function DesignStudio({ me }: { me: Me }) {
             </div>
           </div>
         ))}
-      </div>
+      </div></>}
+      {comparing && <Compare items={comparing} onClose={() => setComparing(null)} />}
     </Page>
   );
 }
@@ -140,15 +164,24 @@ function Variations({ business, product, W, H, busy, onOpen, onSaveAll }: {
   const canBg = !!integ?.imageGen?.configured;
 
   const photo = async () => {
-    if (!canCut || !cutout || cutoutId) return;
+    if (!canCut || !cutout) return null;
+    if (cutoutId) return cutoutId;
     setWorking('Removing the photo background…');
-    setCutoutId((await api<{ id: string }>('POST', `/assets/${product!.imageAssetId}/cutout`)).id);
+    const { id } = await api<{ id: string }>('POST', `/assets/${product!.imageAssetId}/cutout`);
+    setCutoutId(id);
+    return id;
   };
+  const toDocs = (list: Concept[], scenes: SceneImage[], productAssetId: string | null) => list.map((c, i) => {
+    const input = { width: W, height: H, business, product, concept: c, productAssetId };
+    return { c, doc: scenes[i] ? buildScene(input, scenes[i]) : buildConcept(input) };
+  });
   const run = async (ai: boolean, fresh = false) => {
     setNote(''); setBgs([]);
     let list: Concept[] = [];
+    const ids: SceneImage[] = [];
+    let cut: string | null = null;
     try {
-      await photo();
+      cut = await photo();
       if (ai) {
         setWorking('The AI art director is planning concepts…');
         const r = await api<ConceptResult>('POST', `/businesses/${business.id}/creative/concepts`, { productId: product?.id ?? null, instruction, width: W, height: H, count, fresh });
@@ -161,7 +194,6 @@ function Variations({ business, product, W, H, busy, onOpen, onSaveAll }: {
       setConcepts(list);
       if (canBg && aiBg) {
         // One scene per variation, one at a time so a failure keeps the ones already made.
-        const ids: SceneImage[] = [];
         for (let i = 0; i < list.length; i++) {
           setWorking(`Drawing AI background ${i + 1} of ${list.length}…`);
           ids.push(await api<Asset & SceneImage>('POST', `/businesses/${business.id}/creative/background`, {
@@ -170,13 +202,13 @@ function Variations({ business, product, W, H, busy, onOpen, onSaveAll }: {
         }
       }
     } catch (e) { setNote((e as Error).message); }
+    if (list.length) {
+      const failed = await remember(business.id, { productId: product?.id ?? null, brief: instruction, width: W, height: H, items: toDocs(list, ids, cut).map(({ c, doc }) => ({ doc, label: c.name })) });
+      if (failed) setNote((n) => n + failed);
+    }
     setWorking('');
   };
-  const photoId = cutout ? cutoutId : null;
-  const docs = concepts.map((c, i) => {
-    const input = { width: W, height: H, business, product, concept: c, productAssetId: photoId };
-    return { c, doc: bgs[i] ? buildScene(input, bgs[i]) : buildConcept(input) };
-  });
+  const docs = toDocs(concepts, bgs, cutout ? cutoutId : null);
   const size = Math.round(240 * Math.min(1, W / H));
   const aiTitle = integ?.ai.configured ? 'Uses the AI model set on the server. Repeating the same brief is free (cached).' : 'Set OLLAMA_URL (free) or ANTHROPIC_API_KEY on the server to enable';
 

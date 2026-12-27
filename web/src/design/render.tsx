@@ -207,3 +207,26 @@ export function DesignPreview({ doc, width, height, maxSize, stageRef }: { doc: 
   const epoch = useFonts([...new Set(doc.layers.map((l) => l.fontFamily).filter((f): f is string => !!f))]);
   return <DesignStage doc={doc} width={width} height={height} scale={maxSize / Math.max(width, height)} epoch={epoch} stageRef={stageRef} />;
 }
+
+// ---------------------------------------------------------------- export
+/** Renders the stage without editor overlays (selection box, guides). */
+export function snapshot(stage: Konva.Stage, opts: Parameters<Konva.Stage['toDataURL']>[0]) {
+  const ui = stage.find('.ui');
+  ui.forEach((n) => n.hide());
+  try { return stage.toDataURL(opts); } finally { ui.forEach((n) => n.show()); }
+}
+
+/** The design at exactly W×H (times `mult`); scaling the on-screen canvas up can be a pixel off. */
+export function fullSize(stage: Konva.Stage, W: number, H: number, mult: number, opts: { mimeType: string; quality: number }) {
+  const size = stage.size(), scale = stage.scaleX();
+  stage.size({ width: W, height: H }); stage.scale({ x: 1, y: 1 });
+  try { return snapshot(stage, { ...opts, pixelRatio: mult }); } finally { stage.size(size); stage.scale({ x: scale, y: scale }); stage.draw(); }
+}
+
+export async function downloadDesign(stage: Konva.Stage, W: number, H: number, type: 'png' | 'jpeg', name: string, mult = 1) {
+  await document.fonts.ready;
+  await new Promise((r) => requestAnimationFrame(r));
+  const href = fullSize(stage, W, H, mult, { mimeType: `image/${type}`, quality: 0.95 });
+  const file = (name || 'design').replace(/[^\w\- ]/g, '').replace(/\s+/g, ' ').trim();
+  Object.assign(document.createElement('a'), { href, download: `${file}-${W * mult}x${H * mult}.${type === 'jpeg' ? 'jpg' : 'png'}` }).click();
+}

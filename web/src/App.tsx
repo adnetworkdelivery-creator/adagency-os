@@ -1,11 +1,14 @@
-import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent } from 'react';
 import { NavLink, Route, Routes, Link, useNavigate, useLocation } from 'react-router-dom';
 import { api, ApiError, type Me, type Role } from './api.ts';
-import { MODULES, type Module } from './modules.ts';
+import { MODULES } from './modules.ts';
+import type { Design } from './design/types.ts';
+import type { Post } from './Calendar.tsx';
 import { Page, Forbidden, useLoad, useActiveBusiness } from './ui.tsx';
 import { BusinessList, BusinessDetail, ActiveProducts } from './Businesses.tsx';
 // The design studio (Konva) loads only when opened.
 const DesignStudio = lazy(() => import('./design/Studio.tsx').then((m) => ({ default: m.DesignStudio })));
+const DesignPreview = lazy(() => import('./design/render.tsx').then((m) => ({ default: m.DesignPreview })));
 const MediaLibrary = lazy(() => import('./Media.tsx').then((m) => ({ default: m.MediaLibrary })));
 const VideoStudio = lazy(() => import('./video/Studio.tsx').then((m) => ({ default: m.VideoStudio })));
 const VideoEditor = lazy(() => import('./video/Editor.tsx').then((m) => ({ default: m.VideoEditor })));
@@ -30,6 +33,13 @@ export function App() {
   return <Shell me={me} refresh={refresh} />;
 }
 
+/** Three posters fanned out: the three concepts every product gets. */
+const Logo = () => (
+  <div className="logo"><svg viewBox="1 5 30 21" aria-hidden><rect x="5" y="9" width="11" height="15" rx="1.5" fill="#1fb2e0" transform="rotate(-12 10.5 24)" />
+    <rect x="16" y="9" width="11" height="15" rx="1.5" fill="#ffc933" transform="rotate(12 21.5 24)" /><rect x="10.5" y="7" width="11" height="15" rx="1.5" fill="#e6338f" /></svg>
+    <span>AD Network<br />Social Studio</span></div>
+);
+
 // ---------------------------------------------------------------- auth
 function AuthPage({ onDone }: { onDone: () => void }) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -49,9 +59,9 @@ function AuthPage({ onDone }: { onDone: () => void }) {
   return (
     <div className="auth">
       <div className="auth-brand">
-        <div className="logo">AdAgency <b>OS</b></div>
-        <h1>Design, produce and run advertising for every business you manage.</h1>
-        <p className="muted">Graphic design studio · Video production · AI strategist · Meta Ads — one workspace, strict client separation.</p>
+        <Logo />
+        <h1>One product photo, three posters to choose from.</h1>
+        <p>Pick the one you like, edit anything on it, and schedule it to Facebook and Instagram. Each client's work stays separate.</p>
       </div>
       <form className="card auth-card" onSubmit={submit}>
         <h2>{mode === 'login' ? 'Sign in' : 'Create your workspace'}</h2>
@@ -77,6 +87,8 @@ function AuthPage({ onDone }: { onDone: () => void }) {
 function Shell({ me, refresh }: { me: Me; refresh: () => void }) {
   const can = (p: string) => me.permissions.includes(p);
   const { pathname } = useLocation();
+  const [navOpen, setNavOpen] = useState(false); // phones only
+  useEffect(() => setNavOpen(false), [pathname]);
   // Client members only get the pages that concern their own businesses.
   const modules = me.activeWorkspace?.role === 'client' ? MODULES.filter((m) => CLIENT_PATHS.includes(m.path)) : MODULES;
   const groups = [...new Set(modules.map((m) => m.group))];
@@ -84,15 +96,15 @@ function Shell({ me, refresh }: { me: Me; refresh: () => void }) {
   return (
     <div className="shell">
       <aside className="sidebar">
-        <div className="logo">AdAgency <b>OS</b></div>
-        <nav aria-label="Main">
+        <Logo />
+        <button className="btn nav-toggle" aria-expanded={navOpen} onClick={() => setNavOpen(!navOpen)}>Menu</button>
+        <nav aria-label="Main" className={navOpen ? 'open' : ''}>
           {groups.map((g) => (
             <div key={g} className="nav-group">
               <div className="nav-label">{g}</div>
               {modules.filter((m) => m.group === g).map((m) => (
                 <NavLink key={m.path} to={m.path} end className="nav-item">
                   <span className="nav-icon" aria-hidden>{m.icon}</span>{m.label}
-                  {!m.ready && <span className="pill">S{m.stage}</span>}
                 </NavLink>
               ))}
             </div>
@@ -124,7 +136,6 @@ function Shell({ me, refresh }: { me: Me; refresh: () => void }) {
               <Route path="/campaigns" element={<CampaignsPage me={me} />} />
               <Route path="/campaigns/:id" element={<CampaignEditor me={me} />} />
               <Route path="/approvals" element={<ApprovalsPage me={me} />} />
-              {MODULES.filter((m) => !m.ready).map((m) => <Route key={m.path} path={m.path} element={<Planned m={m} />} />)}
               <Route path="*" element={<Page title="Not found"><p className="muted">This page does not exist.</p></Page>} />
             </Routes></Suspense>
           )}
@@ -192,57 +203,65 @@ function BusinessSwitch({ orgId }: { orgId: string }) {
 }
 
 // ---------------------------------------------------------------- pages
-type Integrations = { ffmpeg: { available: boolean; detail: string | null }; meta: { configured: boolean; activeConnections: number }; ai: { configured: boolean; model: string }; cutout: { available: boolean }; aiMonthUsd: number };
+type Integrations = { ffmpeg: { available: boolean; detail: string | null }; meta: { configured: boolean; activeConnections: number }; ai: { configured: boolean; model: string }; cutout: { available: boolean }; imageGen: { configured: boolean }; aiMonthUsd: number };
 type AuditEntry = { id: number; action: string; target: string | null; meta: object; created_at: string; user_name: string | null };
 
 function Dashboard({ me }: { me: Me }) {
   const staff = me.permissions.includes('workspace:read');
+  const canWrite = me.permissions.includes('business:write');
+  const [bizId] = useActiveBusiness(me.activeWorkspace!.id);
   const integ = useLoad<Integrations>(staff ? '/integrations' : null);
   const businesses = useLoad<Business[]>('/businesses');
-  const canAudit = me.permissions.includes('audit:read');
-  const total = MODULES.length;
-  const ready = MODULES.filter((m) => m.ready).length;
+  const biz = businesses.data?.find((b) => b.id === bizId);
+  const designs = useLoad<Design[]>(biz ? `/businesses/${biz.id}/designs` : null);
+  const [range] = useState(() => [-30, 90].map((d) => new Date(Date.now() + d * 864e5).toISOString())); // unscheduled posts are dated when they were requested
+  const posts = useLoad<Post[]>(biz && staff ? `/businesses/${biz.id}/posts?from=${range[0]}&to=${range[1]}` : null);
+  const coming = posts.data?.filter((p) => p.status === 'pending' || p.status === 'approved').sort((a, b) => (a.runAt ?? '').localeCompare(b.runAt ?? ''));
 
   return (
-    <Page title={`Welcome, ${me.user.name.split(' ')[0]}`} subtitle={`${me.activeWorkspace!.name} · platform foundation live (${ready}/${total} modules). New modules unlock stage by stage.`}>
-      <div className="stats">
-        <Stat label="Businesses & clients" value={String(businesses.data?.length ?? '…')} hint={<Link to="/businesses">Manage</Link>} />
-        <Stat label="Products & services" value={String(businesses.data?.reduce((n, b) => n + (b.productCount ?? 0), 0) ?? '…')} hint="Across all businesses" />
-        <Stat label="Creatives" value="—" hint="Stage 3" />
-        <Stat label="Ad spend (30 days)" value="—" hint="Real Meta data, Stage 13" />
-      </div>
-
-      <div className="grid-2">
+    <Page title={biz ? biz.name : `Welcome, ${me.user.name.split(' ')[0]}`}
+      subtitle={biz ? 'Make a poster, approve it, and it goes out on time.' : businesses.data?.length ? 'Choose a business in the top bar to start.' : 'Add a business with its logo, colours and products to start.'}
+      actions={canWrite && (biz ? <Link className="btn primary" to="/studio/design?new">New poster</Link> : businesses.data?.length === 0 && <Link className="btn primary" to="/businesses">Add a business</Link>)}>
+      {businesses.error && <div className="error">{businesses.error}</div>}
+      {biz && <>
+        <div className="section-head"><h2>Latest designs</h2><Link to="/studio/design">See all</Link></div>
+        {designs.error && <div className="error">{designs.error}</div>}
+        {designs.data?.length === 0 && <div className="card empty">No designs yet for {biz.name}.{canWrite && ' Click “New poster” to get three to choose from.'}</div>}
+        <div className="wall">
+          {designs.data?.slice(0, 5).map((d) => (
+            <Link key={d.id} to={`/studio/design/${d.id}`}>
+              {d.thumbnail ? <img src={d.thumbnail} alt="" /> : <Suspense fallback={null}><DesignPreview doc={d.document} width={d.width} height={d.height} maxSize={210} /></Suspense>}
+              <span>{d.name}</span>
+            </Link>
+          ))}
+        </div>
+        {staff && <>
+          <div className="section-head"><h2>Coming up</h2><Link to="/calendar">Open calendar</Link></div>
+          <div className="card">
+            {posts.error && <div className="error">{posts.error}</div>}
+            {coming?.length === 0 && <span className="muted">No posts are waiting or scheduled.</span>}
+            <ul className="activity">{coming?.slice(0, 5).map((p) => <li key={p.id}><b>{p.name}</b> on {p.account}, {p.runAt ? when(p.runAt) : 'as soon as it is approved'}
+              {p.status === 'pending' && <> <Link to="/approvals">Waiting for approval</Link></>}</li>)}</ul>
+          </div></>}
+      </>}
+      <div className="grid-2 section-title">
         {staff && <div className="card">
-          <h3>Platform readiness</h3>
+          <h3>Set-up</h3>
           {integ.error && <div className="error">{integ.error}</div>}
           {integ.data && <ul className="status-list">
-            <Status ok={integ.data.ffmpeg.available} label="Video rendering engine (FFmpeg)" detail={integ.data.ffmpeg.available ? 'Installed' : 'Not installed on server'} />
-            <Status ok={integ.data.ai.configured} label="AI provider" detail={integ.data.ai.configured ? 'API key configured' : 'Not configured (optional)'} />
-            <Status ok={integ.data.cutout.available} label="Background removal (local)" detail={integ.data.cutout.available ? 'Installed' : 'Run npm run models'} />
-            <Status ok={integ.data.meta.activeConnections > 0} label="Meta advertising accounts" detail={!integ.data.meta.configured ? 'Meta app not configured on the server' : `${integ.data.meta.activeConnections} business${integ.data.meta.activeConnections === 1 ? '' : 'es'} with a verified connection`} />
+            <Status ok={integ.data.imageGen.configured} label="AI photo scenes" detail={integ.data.imageGen.configured ? 'Key added (free daily allowance)' : 'Needs a free Cloudflare account on the server'} />
+            <Status ok={integ.data.ai.configured} label="AI writer" detail={integ.data.ai.configured ? 'Configured' : 'Not set up. Built-in briefs are used instead'} />
+            <Status ok={integ.data.cutout.available} label="Photo background removal" detail={integ.data.cutout.available ? 'Installed' : 'Run npm run models on the server'} />
+            <Status ok={integ.data.meta.activeConnections > 0} label="Facebook and Instagram" detail={!integ.data.meta.configured ? 'Meta app not configured on the server' : `${integ.data.meta.activeConnections} business${integ.data.meta.activeConnections === 1 ? '' : 'es'} with a verified connection`} />
+            <Status ok={integ.data.ffmpeg.available} label="Video rendering" detail={integ.data.ffmpeg.available ? 'Installed' : 'FFmpeg is not installed on the server'} />
           </ul>}
         </div>}
-        {canAudit && <RecentActivity />}
-      </div>
-
-      <h2 className="section-title">Modules</h2>
-      <div className="modules">
-        {MODULES.filter((m) => m.path !== '/' && (staff || CLIENT_PATHS.includes(m.path))).map((m) => (
-          <Link key={m.path} to={m.path} className="card module">
-            <div className="module-head"><span className="module-icon" aria-hidden>{m.icon}</span>{m.label}
-              <span className={`pill ${m.ready ? 'pill-ok' : ''}`}>{m.ready ? 'Live' : `Stage ${m.stage}`}</span></div>
-            <p className="muted">{m.summary}</p>
-          </Link>
-        ))}
+        {me.permissions.includes('audit:read') && <RecentActivity />}
       </div>
     </Page>
   );
 }
 
-const Stat = ({ label, value, hint }: { label: string; value: string; hint: ReactNode }) => (
-  <div className="card stat"><div className="muted">{label}</div><div className="stat-value">{value}</div><small className="muted">{hint}</small></div>
-);
 const Status = ({ ok, label, detail }: { ok: boolean; label: string; detail: string }) => (
   <li><span className={`dot ${ok ? 'ok' : 'off'}`} aria-label={ok ? 'ready' : 'not ready'} /> <div><div>{label}</div><small className="muted">{detail}</small></div></li>
 );
@@ -338,18 +357,6 @@ function Settings({ me, refresh }: { me: Me; refresh: () => void }) {
             <button className="btn primary">Add member</button>
           </form>
         )}
-      </div>
-    </Page>
-  );
-}
-
-function Planned({ m }: { m: Module }) {
-  return (
-    <Page title={m.label}>
-      <div className="card planned">
-        <span className="pill">Stage {m.stage}</span>
-        <p>{m.summary}</p>
-        <p className="muted">This module is part of the build plan and is not available yet. Nothing on this page is simulated.</p>
       </div>
     </Page>
   );

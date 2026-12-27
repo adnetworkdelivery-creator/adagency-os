@@ -6,7 +6,7 @@ import { Page, useActiveBusiness, useLoad } from './ui.tsx';
 
 // Facebook and Instagram posts: request one, then follow it on the calendar. Nothing goes out without an approval (server/posts.ts).
 
-type Post = { id: string; status: string; name: string; account: string; channel: 'page' | 'instagram'; caption: string; designId: string; runAt: string | null; at: string; error: string | null; note: string | null; link: string | null };
+export type Post = { id: string; status: string; name: string; account: string; channel: 'page' | 'instagram'; caption: string; designId: string; runAt: string | null; at: string; error: string | null; note: string | null; link: string | null };
 type MetaStatus = { configured: boolean; assets: MetaAsset[]; connection: { status: string; scopes: string[] } | null };
 const LABEL: Record<string, string> = { ...A_STATUS, approved: 'Approved, waiting to go out', executing: 'Sending now', done: 'Published', cancelled: 'Withdrawn' };
 const TONE: Record<string, string> = { done: 'pill-ok', approved: 'pill-ok', pending: 'pill-warn', failed: 'pill-warn' };

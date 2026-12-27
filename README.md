@@ -1,4 +1,4 @@
-# AdAgency OS
+# AD Network Social Studio
 
 AI advertising agency platform: graphic design studio, video production studio, AI strategist and Meta Ads management for many businesses from one account. Built in stages; see `PROGRESS.md` for what is live.
 

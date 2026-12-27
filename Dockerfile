@@ -1,4 +1,4 @@
-# AdAgency OS: API + web app + job worker (same image; the worker runs `npm run worker`).
+# AD Network Social Studio: API + web app + job worker (same image; the worker runs `npm run worker`).
 FROM ubuntu:24.04 AS base
 ARG NODE_VERSION=22.23.5
 # FFmpeg for media and renders, DejaVu as the fallback video font, curl/bzip2 for `npm run models` and models:audio.

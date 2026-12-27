@@ -111,7 +111,7 @@ export function AnalyticsPage({ me }: { me: Me }) {
               <p>{ai.summary}</p>
               <ol>{ai.priorities.map((p, i) => <li key={i}><b>{p.title}</b> <span className={`pill ${p.basis === 'actual' ? 'pill-ok' : 'pill-warn'}`}>{p.basis === 'actual' ? 'actual' : 'estimate'}</span><br /><span className="small">{p.detail}</span></li>)}</ol>
               {ai.creativeIdeas.length > 0 && <><b>Creative ideas</b><ul>{ai.creativeIdeas.map((c, i) => <li key={i}>{c}</li>)}</ul>
-                <Link className="no-print" to="/studio/design">Open the Design Studio</Link></>}
+                <Link className="no-print" to="/studio/design">Open the Poster Studio</Link></>}
               <p className="muted small">{ai.cached ? 'From cache, no cost.' : `Cost US$${ai.costUsd.toFixed(4)}.`}</p></>}
           </div>
           <Table title="Campaigns" rows={r.campaigns} money={money} />

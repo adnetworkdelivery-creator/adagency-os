@@ -107,6 +107,35 @@ export async function designRoutes(app: FastifyInstance, { requirePerm, tenant }
     return reply.status(201).send(row);
   });
 
+  // ---------- generation history: what the studio made, saved as a design or not ----------
+  // Staff only (business:write): clients should see chosen designs, not every attempt.
+  app.get('/api/businesses/:id/generations', { ...pre('business:write'), schema: { ...idParams, querystring: { type: 'object', additionalProperties: false, properties: { before: { type: 'string', format: 'date-time' } } } } }, async (req) => {
+    const { id } = req.params as { id: string };
+    const { before } = req.query as { before?: string };
+    return tenant(req, async (tx) => (await tx.query(`SELECT g.id, g.product_id AS "productId", p.name AS "productName", g.brief, g.width, g.height, g.items, u.name AS "createdBy", g.created_at AS "createdAt"
+      FROM generations g LEFT JOIN products p ON p.id = g.product_id LEFT JOIN users u ON u.id = g.created_by
+      WHERE g.business_id = $1 AND ($2::timestamptz IS NULL OR g.created_at < $2) ORDER BY g.created_at DESC LIMIT 10`, [id, before ?? null])).rows);
+  });
+
+  app.post('/api/businesses/:id/generations', { ...pre('business:write'), bodyLimit: BIG, schema: { ...idParams, body: {
+    type: 'object', additionalProperties: false, required: ['width', 'height', 'items'],
+    properties: {
+      productId: { anyOf: [{ type: 'null' }, uuid] }, brief: str(600), width: { type: 'integer', minimum: 100, maximum: 8000 }, height: { type: 'integer', minimum: 100, maximum: 8000 },
+      items: { type: 'array', minItems: 1, maxItems: 6, items: { type: 'object', additionalProperties: false, required: ['name', 'document'], properties: { name: { type: 'string', minLength: 1, maxLength: 120 }, document: documentSchema } } },
+    },
+  } } }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const b = req.body as { productId?: string | null; brief?: string; width: number; height: number; items: { name: string; document: any }[] };
+    const row = await tenant(req, async (tx) => {
+      if (!(await tx.query('SELECT 1 FROM businesses WHERE id = $1', [id])).rows[0]) throw new HttpError(404, 'Business not found');
+      for (const it of b.items) await assertAssets(tx, it.document, id);
+      await assertProduct(tx, b.productId, id);
+      return (await tx.query(`INSERT INTO generations (org_id, business_id, product_id, brief, width, height, items, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+        [req.auth.orgId, id, b.productId ?? null, b.brief ?? '', b.width, b.height, JSON.stringify(b.items), req.auth.userId])).rows[0];
+    });
+    return reply.status(201).send(row);
+  });
+
   app.get('/api/designs/:id', { ...pre('business:read'), schema: idParams }, async (req) => {
     const { id } = req.params as { id: string };
     return tenant(req, (tx) => getDesign(tx, id, true));
