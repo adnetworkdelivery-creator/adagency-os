@@ -17,6 +17,12 @@ test('layouts keep their copy on the poster; on an AI photo scene nothing covers
         for (const l of plain.layers.filter((l: any) => l.type === 'text' || l.type === 'badge' || l.name === 'Button'))
           assert.ok(l.x >= -1 && l.y >= -1 && l.x + l.width <= W + 1 && l.y + l.height <= H + 1, `${at} ${badge}: "${l.name}" runs off the poster (${[l.x, l.y, l.x + l.width, l.y + l.height].map(Math.round)})`);
       }
+      // a direction shows the exact product name even when the headline does not say it
+      for (const light of [true, false]) {
+        const d = buildScene({ width: W, height: H, business, product, concept: { ...concept, direction: 'minimalist' }, productAssetId: 'cut' }, { id: 'bg', withProduct: true, light });
+        if (['minimal', 'bold', 'editorial'].includes(id)) assert.ok(d.layers.some((l: any) => l.name === 'Product name' && l.text === 'Smart Speaker' && l.y >= 0 && l.y + l.height <= H), `${at}: product name`);
+        if (id === 'minimal') assert.equal(d.layers.find((l: any) => l.name === 'Headline').fill, light ? '#151515' : '#FFFFFF');
+      }
       const input = { width: W, height: H, business, product, concept, productAssetId: 'cut' };
       const s = productSlot(input);
       assert.ok(s && s.left >= 0 && s.top >= 0 && s.left + s.width <= 1.0001 && s.top + s.height <= 1.0001 && s.width > 0.05 && s.height > 0.05, `${at} ${JSON.stringify(s)}`);

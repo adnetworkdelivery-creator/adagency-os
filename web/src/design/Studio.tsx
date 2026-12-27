@@ -3,11 +3,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api, uploadImage, type Asset, type Business, type Concept, type Me, type Product } from '../api.ts';
 import { Page, useLoad, useActiveBusiness } from '../ui.tsx';
 import { type Design, type Doc, FORMATS } from './types.ts';
-import { LAYOUTS, blankDoc, buildConcept, buildScene, productSlot, quickConcepts } from './layouts.ts';
+import { LAYOUTS, blankDoc, buildConcept, buildScene, productSlot, quickConcepts, type SceneImage } from './layouts.ts';
 import { LayoutCard } from './Editor.tsx';
 import { DesignPreview } from './render.tsx';
+import { ThreeConcepts } from './Concepts.tsx';
 
-type Integrations = { ai: { configured: boolean; model: string }; cutout: { available: boolean }; imageGen: { configured: boolean } };
+export type Integrations = { ai: { configured: boolean; model: string }; cutout: { available: boolean }; imageGen: { configured: boolean } };
 type ConceptResult = { concepts: Concept[]; cached: boolean; costUsd: number; model: string };
 const QUICK = 'Brand layout variation (no AI).';
 
@@ -69,7 +70,7 @@ function NewDesign({ business, onCancel, onSaved }: { business: Business; onCanc
     } catch (e) { alert((e as Error).message); }
     setBusy(false);
   };
-  const [mode, setMode] = useState<'layouts' | 'variations'>('variations');
+  const [mode, setMode] = useState<'concepts' | 'layouts' | 'variations'>('concepts');
   const nav = useNavigate();
   const f = FORMATS.find((x) => x.id === formatId)!;
   const productId = pid ?? products[0]?.id ?? '';
@@ -82,9 +83,14 @@ function NewDesign({ business, onCancel, onSaved }: { business: Business; onCanc
     setBusy(true);
     try { nav(`/studio/design/${(await save(doc, label)).id}`); } catch (e) { alert((e as Error).message); setBusy(false); }
   };
-  const saveAll = async (items: { doc: Doc; label: string }[]) => {
+  // `open`: index of the one to edit next; without it, back to the list
+  const saveAll = async (items: { doc: Doc; label: string }[], open?: number) => {
     setBusy(true);
-    try { for (const it of items) await save(it.doc, it.label); onSaved(); } catch (e) { alert((e as Error).message); }
+    try {
+      const saved: Design[] = [];
+      for (const it of items) saved.push(await save(it.doc, it.label));
+      if (open == null) onSaved(); else nav(`/studio/design/${saved[open].id}`);
+    } catch (e) { alert((e as Error).message); }
     setBusy(false);
   };
 
@@ -98,11 +104,13 @@ function NewDesign({ business, onCancel, onSaved }: { business: Business; onCanc
         <button className="btn ghost push" onClick={onCancel}>Cancel</button>
       </div>
       <div className="tabs small">
+        <button className={`tab ${mode === 'concepts' ? 'active' : ''}`} onClick={() => setMode('concepts')}>Three concepts</button>
         <button className={`tab ${mode === 'variations' ? 'active' : ''}`} onClick={() => setMode('variations')}>Create variations</button>
         <button className={`tab ${mode === 'layouts' ? 'active' : ''}`} onClick={() => setMode('layouts')}>Pick a layout</button>
       </div>
-      {mode === 'variations'
-        ? <Variations key={`${productId}-${formatId}`} business={business} product={product} W={f.width} H={f.height} busy={busy} onOpen={create} onSaveAll={saveAll} />
+      {mode === 'concepts'
+        ? <ThreeConcepts key={`${productId}-${formatId}`} business={business} product={product} W={f.width} H={f.height} busy={busy} onSave={saveAll} />
+        : mode === 'variations' ? <Variations key={`${productId}-${formatId}`} business={business} product={product} W={f.width} H={f.height} busy={busy} onOpen={create} onSaveAll={saveAll} />
         : <>
       <p className="muted small">Layouts use {business.name}'s colours, fonts, logo and the product's photo, price and offer. Pick one to open it in the editor.</p>
       <fieldset disabled={busy} className="plain layout-grid">
@@ -127,7 +135,7 @@ function Variations({ business, product, W, H, busy, onOpen, onSaveAll }: {
   const [note, setNote] = useState('');
   const [working, setWorking] = useState('');
   const [aiBg, setAiBg] = useState(true);
-  const [bgs, setBgs] = useState<{ id: string; withProduct: boolean }[]>([]);
+  const [bgs, setBgs] = useState<SceneImage[]>([]);
   const canCut = !!integ?.cutout.available && !!product?.imageAssetId;
   const canBg = !!integ?.imageGen?.configured;
 
@@ -153,10 +161,10 @@ function Variations({ business, product, W, H, busy, onOpen, onSaveAll }: {
       setConcepts(list);
       if (canBg && aiBg) {
         // One scene per variation, one at a time so a failure keeps the ones already made.
-        const ids: { id: string; withProduct: boolean }[] = [];
+        const ids: SceneImage[] = [];
         for (let i = 0; i < list.length; i++) {
           setWorking(`Drawing AI background ${i + 1} of ${list.length}…`);
-          ids.push(await api<Asset & { withProduct: boolean }>('POST', `/businesses/${business.id}/creative/background`, {
+          ids.push(await api<Asset & SceneImage>('POST', `/businesses/${business.id}/creative/background`, {
             productId: product?.id ?? null, instruction, width: W, height: H, slot: productSlot({ width: W, height: H, business, product, concept: list[i] }) ?? undefined }));
           setBgs([...ids]);
         }

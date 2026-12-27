@@ -6,7 +6,7 @@ import { backgroundPrompt, fluxConfigured, fluxImage, fluxSize, overlayProduct, 
 
 test('fluxImage posts a multipart form (prompt, size, product photo) to FLUX.2 klein and decodes the image; errors carry the reason', async () => {
   const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
-  let seen: any, fail = false;
+  let seen: any, fail = false, hits = 0, outages = 0;
   const srv = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
     for await (const c of req) chunks.push(c as Buffer);
@@ -14,6 +14,8 @@ test('fluxImage posts a multipart form (prompt, size, product photo) to FLUX.2 k
     const img = form.get('input_image_0') as File | null;
     seen = { url: req.url, auth: req.headers.authorization, prompt: form.get('prompt'), width: form.get('width'), height: form.get('height'), image: img && Buffer.from(await img.arrayBuffer()) };
     res.setHeader('content-type', 'application/json');
+    hits++;
+    if (outages) { outages--; res.statusCode = 503; res.end('{}'); return; }
     if (fail) { res.statusCode = 429; res.end(JSON.stringify({ success: false, errors: [{ message: 'daily free allocation exceeded' }] })); return; }
     res.end(JSON.stringify({ success: true, result: { image: jpeg.toString('base64') } }));
   }).listen(0);
@@ -33,8 +35,15 @@ test('fluxImage posts a multipart form (prompt, size, product photo) to FLUX.2 k
     await fluxImage('scene only', {}, base);
     assert.equal(seen.image, null);
     assert.deepEqual([seen.width, seen.height], ['1024', '1024']);
-    fail = true;
-    await assert.rejects(fluxImage('x', {}, base), /429: daily free allocation exceeded/);
+    hits = 0; outages = 2;
+    assert.deepEqual(await fluxImage('x', { retryMs: 1 }, base), jpeg, 'recovers from a short outage');
+    assert.equal(hits, 3);
+    hits = 0; outages = 9;
+    await assert.rejects(fluxImage('x', { retryMs: 1 }, base), /503/);
+    assert.equal(hits, 3); outages = 0;
+    hits = 0; fail = true;
+    await assert.rejects(fluxImage('x', { retryMs: 1 }, base), /429: daily free allocation exceeded/);
+    assert.equal(hits, 1, 'a used-up daily allowance is not retried');
   } finally { srv.close(); delete process.env.CLOUDFLARE_ACCOUNT_ID; delete process.env.CLOUDFLARE_API_TOKEN; }
 });
 
