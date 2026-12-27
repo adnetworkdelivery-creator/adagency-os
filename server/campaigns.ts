@@ -123,7 +123,7 @@ export async function inspect(tx: Tx, businessId: string, spec: Spec) {
     if (ad.creative.type === 'design') {
       const d = (await tx.query('SELECT name, width, height, ad_image_key, ad_image_at, updated_at FROM designs WHERE id = $1 AND business_id = $2', [ad.creative.id, businessId])).rows[0];
       if (!d) errors.push(`${n}: the design no longer exists.`);
-      else if (!d.ad_image_key) errors.push(`${n}: "${d.name}" has no ad image yet. Open it in the Design Studio and click "Save for ads".`);
+      else if (!d.ad_image_key) errors.push(`${n}: "${d.name}" has no ad image yet. Open it in the Poster Studio and click "Save for ads".`);
       else {
         if (d.updated_at > d.ad_image_at) warnings.push(`${n}: "${d.name}" was edited after its ad image was saved; the saved image is what will run.`);
         f = { key: d.ad_image_key, kind: 'image', mime: d.ad_image_key.endsWith('.png') ? 'image/png' : 'image/jpeg', name: d.name, width: d.width, height: d.height };

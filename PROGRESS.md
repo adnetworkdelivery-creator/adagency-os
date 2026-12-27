@@ -182,7 +182,7 @@ Limits:
 ## Stage 11 — Meta Marketing API integration ✅ (2026-12-20)
 Built (`server/meta.ts`, `web/src/Meta.tsx`, migration 010; official Graph/Marketing API, v26.0 by default):
 - **Connections are per business:**
-  - An admin connects with Facebook, or sends the client a single-use **invite link** (7 days). The client signs in to Facebook and chooses what to share, with no AdAgency OS account needed.
+  - An admin connects with Facebook, or sends the client a single-use **invite link** (7 days). The client signs in to Facebook and chooses what to share, with no AD Network Social Studio account needed.
   - Before the Facebook step, a consent page states exactly what is read and that nothing is published.
   - A connection is only ever used for its own business.
 - **Verified before shown as connected:**
@@ -360,5 +360,11 @@ Limits:
 - Before going live with clients' ad accounts, Meta App Review and Business Verification are still needed (`docs/META_SETUP.md`).
 - **Cost:** a 4 vCPU / 8 GB VPS at about US$25–60 a month. Everything else in the stack is free; AI and ad spend as described in earlier stages.
 
+## AD Network Social Studio (after stage 14)
+- **Three concepts:** one product gives three different posters, with free image scenes and automatic checks.
+- **Posting:** Facebook Pages and Instagram through Meta's own API, with approval, scheduling and a calendar.
+- **Studio interface:** new name, logo and light theme; side-by-side comparison of new or saved designs; History keeps every generated set (`generations` table) even when it was not saved.
+- The database, container image and repository keep the name `adagency`, so existing installs upgrade without changes.
+
 ## Status
-All 14 stages are complete.
+All 14 stages and the Social Studio upgrade are complete.

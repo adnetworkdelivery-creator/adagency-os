@@ -1,6 +1,6 @@
 # Connecting Meta (Facebook and Instagram ads)
 
-AdAgency OS uses the official Meta Marketing API (Graph API v26.0 by default). Meta has to approve your app before it can be used with ad accounts you don't own. Meta charges nothing for the app or the API; you pay only for the ads you run.
+AD Network Social Studio uses the official Meta Marketing API (Graph API v26.0 by default). Meta has to approve your app before it can be used with ad accounts you don't own. Meta charges nothing for the app or the API; you pay only for the ads you run.
 
 ## 1. Create the Meta app (about 15 minutes)
 
@@ -55,7 +55,7 @@ Meta changes these programmes from time to time. Check the current requirements 
 
 - **One connection per business.** A business is connected by whoever controls its ad accounts:
   - **Staff:** an admin clicks *Connect with Facebook* on the Meta Ads Manager page.
-  - **Client:** the admin sends the client a single-use **invite link**, valid for 7 days. The client signs in to Facebook and chooses what to share; they need no AdAgency OS account.
+  - **Client:** the admin sends the client a single-use **invite link**, valid for 7 days. The client signs in to Facebook and chooses what to share; they need no AD Network Social Studio account.
 - **Isolation.** A connection is only ever used for the business it was made for. Connecting Easy Buy gives no access to any other business, even when the same Facebook person controls several.
 - **Verification.** The app stores the connection only after Meta confirms it:
   - `debug_token` must report the token as valid for this app;

@@ -101,7 +101,7 @@ export function AgentPage({ me }: { me: Me }) {
             const doc = buildConcept({ ...POSTER, business: b, product, concept: c, productAssetId: product?.imageAssetId ?? null });
             designIds.push((await api<{ id: string }>('POST', `/businesses/${b.id}/designs`, { name: `${product?.name ?? b.name} · ${c.name}`.slice(0, 120), ...POSTER, document: doc, productId: product?.id ?? null })).id);
           }
-          show(3, { state: 'done', note: `${designIds.length} editable poster${designIds.length === 1 ? '' : 's'} saved in the Design Studio` });
+          show(3, { state: 'done', note: `${designIds.length} editable poster${designIds.length === 1 ? '' : 's'} saved in the Poster Studio` });
         }
       }
       if (f.video) {
@@ -141,7 +141,7 @@ export function AgentPage({ me }: { me: Me }) {
     <Page title="AI Agent" subtitle={`${b.name} · one instruction in: strategy, copy, audiences, posters and a video out — everything stays editable.`}>
       <ContextCard business={b} />
       {integ && !integ.ai.configured && <div className="card"><b>The AI agent needs an AI model on the server.</b>
-        <p className="muted small">Set OLLAMA_URL (free, local) or ANTHROPIC_API_KEY (pay per use, about $0.10–0.30 per strategy). Without it you can still make posters with free quick variations in the <Link to="/studio/design">Design Studio</Link> and videos with the built-in editing rules in the <Link to="/studio/video">Video Studio</Link>.</p></div>}
+        <p className="muted small">Set OLLAMA_URL (free, local) or ANTHROPIC_API_KEY (pay per use, about $0.10–0.30 per strategy). Without it you can still make posters with free quick variations in the <Link to="/studio/design">Poster Studio</Link> and videos with the built-in editing rules in the <Link to="/studio/video">Video Studio</Link>.</p></div>}
       {canWrite ? (
         <form className="card agent-form" onSubmit={run}>
           <label>Instruction<textarea required maxLength={1000} rows={3} value={f.instruction} onChange={(e) => setF({ ...f, instruction: e.target.value })}

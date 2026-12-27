@@ -4,7 +4,7 @@ import Konva from 'konva';
 import { Transformer, Line } from 'react-konva';
 import { api, ApiError, uploadImage, type Asset, type Business, type Me, type Product } from '../api.ts';
 import { assetUrl, FONTS, useLoad } from '../ui.tsx';
-import { DesignStage, DesignPreview, useFonts, loadImage } from './render.tsx';
+import { DesignStage, DesignPreview, useFonts, loadImage, snapshot, fullSize, downloadDesign } from './render.tsx';
 import { type Design, type Doc, type Layer, FORMATS, newId, docFonts, contrastText } from './types.ts';
 import { ICONS } from './icons.ts';
 import { AdaptDialog, SafeZone, SafeZonePicker, safeOf } from '../Platforms.tsx';
@@ -26,20 +26,6 @@ function useHistory(initial: Doc) {
   const undo = useCallback(() => setH((s) => (s.past.length ? { past: s.past.slice(0, -1), present: s.past.at(-1)!, future: [s.present, ...s.future], key: '', at: 0 } : s)), []);
   const redo = useCallback(() => setH((s) => (s.future.length ? { past: [...s.past, s.present], present: s.future[0], future: s.future.slice(1), key: '', at: 0 } : s)), []);
   return { doc: h.present, update, undo, redo, canUndo: h.past.length > 0, canRedo: h.future.length > 0 };
-}
-
-/** Renders the stage without editor overlays (selection box, guides). */
-function snapshot(stage: Konva.Stage, opts: Parameters<Konva.Stage['toDataURL']>[0]) {
-  const ui = stage.find('.ui');
-  ui.forEach((n) => n.hide());
-  try { return stage.toDataURL(opts); } finally { ui.forEach((n) => n.show()); }
-}
-
-/** The design at exactly W×H (times `mult`); scaling the on-screen canvas up can be a pixel off. */
-function fullSize(stage: Konva.Stage, W: number, H: number, mult: number, opts: { mimeType: string; quality: number }) {
-  const size = stage.size(), scale = stage.scaleX();
-  stage.size({ width: W, height: H }); stage.scale({ x: 1, y: 1 });
-  try { return snapshot(stage, { ...opts, pixelRatio: mult }); } finally { stage.size(size); stage.scale({ x: scale, y: scale }); stage.draw(); }
 }
 
 const SNAP = 8; // screen pixels
@@ -210,11 +196,7 @@ function EditorInner({ me, design }: { me: Me; design: Design }) {
   // ---- export
   const exportImage = async (type: 'png' | 'jpeg', mult: number) => {
     setSelected([]); setGuides({});
-    await document.fonts.ready;
-    await new Promise((r) => requestAnimationFrame(r));
-    const url = fullSize(stageRef.current!, W, H, mult, { mimeType: `image/${type}`, quality: 0.95 });
-    const a = Object.assign(document.createElement('a'), { href: url, download: `${(name || 'design').replace(/[^\w\- ]/g, '').replace(/\s+/g, ' ').trim()}-${W * mult}x${H * mult}.${type === 'jpeg' ? 'jpg' : 'png'}` });
-    a.click();
+    await downloadDesign(stageRef.current!, W, H, type, name, mult);
   };
   const maxMult = Math.max(1, Math.floor(8000 / Math.max(W, H)));
   // The full-size image Meta campaigns use (the server cannot render the layer document itself).
@@ -396,7 +378,7 @@ function EditorInner({ me, design }: { me: Me; design: Design }) {
               {guides.v != null && <Line name="ui" points={[guides.v, 0, guides.v, H]} stroke="#ff3ea5" strokeWidth={1 / scale} listening={false} />}
               {guides.h != null && <Line name="ui" points={[0, guides.h, W, guides.h]} stroke="#ff3ea5" strokeWidth={1 / scale} listening={false} />}
               {editable && <Transformer ref={trRef} name="ui" rotateEnabled keepRatio={false} shouldOverdrawWholeArea={selected.length > 1}
-                anchorSize={9} borderStroke="#7c5cff" anchorStroke="#7c5cff" rotationSnaps={[0, 45, 90, 135, 180, 225, 270, 315]}
+                anchorSize={9} borderStroke="#c4126a" anchorStroke="#c4126a" rotationSnaps={[0, 45, 90, 135, 180, 225, 270, 315]}
                 boundBoxFunc={(o, n) => (n.width < 5 || n.height < 5 ? o : n)} onTransformEnd={syncNodes} onDragEnd={syncNodes} />}
             </DesignStage>
           </div>
