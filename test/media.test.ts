@@ -19,7 +19,7 @@ before(async () => {
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate(db);
   process.env.UPLOAD_DIR ??= '/tmp/adagency-test-uploads';
-  app = await buildApp(db, { ai: null });
+  app = await buildApp(db, { openRegistration: true, ai: null });
   // 4 s landscape clip with a hard cut at 2 s and a tone; 1 s silent portrait clip; 3 s MP3.
   ff('-f', 'lavfi', '-i', 'testsrc=d=2:s=320x240:r=25', '-f', 'lavfi', '-i', 'smptebars=d=2:s=320x240:r=25', '-f', 'lavfi', '-i', 'sine=f=440:d=4',
     '-filter_complex', '[0:v][1:v]concat=n=2:v=1[v]', '-map', '[v]', '-map', '2:a', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', join(dir, 'clip.mp4'));

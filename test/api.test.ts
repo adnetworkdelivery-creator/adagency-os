@@ -9,7 +9,7 @@ let app: Awaited<ReturnType<typeof buildApp>>;
 before(async () => {
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate(db);
-  app = await buildApp(db);
+  app = await buildApp(db, { openRegistration: true });
 });
 after(async () => { await app.close(); await db.end(); });
 

@@ -35,8 +35,8 @@ let app: Awaited<ReturnType<typeof buildApp>>, off: Awaited<ReturnType<typeof bu
 before(async () => {
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate(db);
-  app = await buildApp(db, { ai: null, meta: { cfg, graph } });
-  off = await buildApp(db, { ai: null, meta: null });
+  app = await buildApp(db, { openRegistration: true, ai: null, meta: { cfg, graph } });
+  off = await buildApp(db, { openRegistration: true, ai: null, meta: null });
 });
 after(async () => { await app.close(); await off.close(); await db.end(); });
 

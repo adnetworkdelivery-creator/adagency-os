@@ -22,7 +22,7 @@ before(async () => {
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate(db);
   process.env.UPLOAD_DIR ??= '/tmp/adagency-test-uploads';
-  app = await buildApp(db, { ai: null });
+  app = await buildApp(db, { openRegistration: true, ai: null });
   solid('red.mp4', '0xFF0000', 2); solid('lime.mp4', '0x00FF00', 2);
   ff('-f', 'lavfi', '-i', 'sine=f=220:d=3', '-c:a', 'libmp3lame', join(dir, 'tone.mp3'));
   ff('-f', 'lavfi', '-i', 'color=c=0x0000FF:s=200x200', '-frames:v', '1', join(dir, 'blue.png'));

@@ -64,7 +64,7 @@ docker compose run --rm app npm run models:audio    # optional: local voices and
 docker compose restart app worker
 ```
 
-Open `https://<your domain>` and create the first account; it owns the first workspace.
+Open `https://<your domain>` and create the first account straight away; it owns the first workspace. After that, new people need an invitation: **Settings > Members** gives a link that works once, for 7 days, and emails it when email is set up.
 
 Settings are documented in `.env.example`. These matter in production:
 
@@ -75,6 +75,7 @@ Settings are documented in `.env.example`. These matter in production:
 | `ANTHROPIC_API_KEY` | Optional. Enables the AI features, paid per use (see README for costs). |
 | `META_APP_ID`, `META_APP_SECRET` | Optional. Meta integration; see `docs/META_SETUP.md`. |
 | `WORKER_CONCURRENCY`, `FFMPEG_THREADS` | Parallel jobs and threads per job in the worker. Keep their product at or below the core count. |
+| `OPEN_REGISTRATION` | Leave unset. `on` lets anyone who has the address create an account and a workspace. |
 | `PG_POOL_MAX` | Database connections per process (default 10). |
 
 ## 3. Security built in

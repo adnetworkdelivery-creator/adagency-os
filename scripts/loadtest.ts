@@ -1,5 +1,6 @@
 // Performance check: seeds one workspace with a realistic analytics history, then loads the busiest read endpoints.
-// Run against a local server started with the same DATABASE_URL (never production; it creates a throwaway workspace):
+// Run against a local server started with the same DATABASE_URL (never production; it creates a throwaway workspace)
+// and OPEN_REGISTRATION=on, unless the database has no accounts yet:
 //   node --env-file=.env scripts/loadtest.ts http://127.0.0.1:3000 [concurrency=20] [seconds=10]
 import { createPool, withTenant } from '../server/db.ts';
 

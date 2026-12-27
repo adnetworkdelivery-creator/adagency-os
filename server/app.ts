@@ -44,7 +44,7 @@ const role = { type: 'string', enum: ['owner', 'admin', 'editor', 'viewer', 'cli
 const uuid = { type: 'string', format: 'uuid' } as const;
 const body = (properties: object, required: string[]) => ({ body: { type: 'object', additionalProperties: false, properties, required } });
 
-export async function buildApp(db: Db, opts: { production?: boolean; logger?: boolean; ai?: AiCall | null; meta?: { cfg: MetaConfig; graph: MetaGraph } | null; mail?: SendMail | null; publicUrl?: string } = {}) {
+export async function buildApp(db: Db, opts: { production?: boolean; logger?: boolean; ai?: AiCall | null; meta?: { cfg: MetaConfig; graph: MetaGraph } | null; mail?: SendMail | null; publicUrl?: string; openRegistration?: boolean } = {}) {
   const app = Fastify({ logger: opts.logger ?? false, trustProxy: true, bodyLimit: 1_000_000, ajv: { customOptions: { removeAdditional: false } } });
   const secureCookie = !!opts.production;
 
@@ -124,18 +124,28 @@ export async function buildApp(db: Db, opts: { production?: boolean; logger?: bo
   });
 
   // ---------- auth ----------
+  // Closed by default: the first account sets the server up, everyone after that needs an invitation.
+  const openRegistration = opts.openRegistration ?? process.env.OPEN_REGISTRATION === 'on';
+  const canRegister = async (tx: Pick<Db, 'query'>) => openRegistration || !(await tx.query('SELECT 1 FROM users LIMIT 1')).rows[0];
+  // Otherwise a client, or someone removed from a workspace, could keep using the server in one of their own.
+  const canCreateWorkspace = async (userId: string) => openRegistration || !!(await db.query("SELECT 1 FROM memberships WHERE user_id = $1 AND role IN ('owner','admin') LIMIT 1", [userId])).rows[0];
+
+  app.get('/api/auth/registration', async () => ({ open: await canRegister(db) }));
+
   app.post('/api/auth/register', {
     config: authLimit,
     schema: body({ email, name, password, workspaceName: name }, ['email', 'name', 'password', 'workspaceName']),
   }, async (req, reply) => {
     const b = req.body as { email: string; name: string; password: string; workspaceName: string };
-    const hash = await hashPassword(b.password);
     const client = await db.connect();
     let userId: string, orgId: string;
     try {
       await client.query('BEGIN');
+      // Two people racing to be first: the second waits here, then sees the first account.
+      if (!openRegistration) await client.query("SELECT pg_advisory_xact_lock(hashtext('first-account'))");
+      if (!await canRegister(client)) throw new HttpError(403, 'New accounts are by invitation. Ask your workspace admin to invite you.');
       const u = await client.query('INSERT INTO users (email, name, password_hash) VALUES ($1,$2,$3) ON CONFLICT (email) DO NOTHING RETURNING id',
-        [b.email.toLowerCase(), b.name.trim(), hash]);
+        [b.email.toLowerCase(), b.name.trim(), await hashPassword(b.password)]);
       if (!u.rows[0]) throw new HttpError(409, 'An account with this email already exists');
       userId = u.rows[0].id;
       orgId = (await client.query('INSERT INTO organizations (name) VALUES ($1) RETURNING id', [b.workspaceName.trim()])).rows[0].id;
@@ -148,6 +158,42 @@ export async function buildApp(db: Db, opts: { production?: boolean; logger?: bo
       throw err;
     } finally {
       client.release();
+    }
+    await setSession(reply, userId, orgId);
+    return reply.status(201).send({ ok: true });
+  });
+
+  const inviteToken = { type: 'string', minLength: 20, maxLength: 100 } as const;
+  const DEAD_INVITE = 'This invitation has expired, was cancelled or was already used. Ask for a new one.';
+
+  // POST, so the token stays out of server logs.
+  app.post('/api/auth/invitation', { config: authLimit, schema: body({ token: inviteToken }, ['token']) }, async (req) => {
+    const { rows } = await db.query('SELECT i.email, i.role, o.name AS workspace FROM invitations i JOIN organizations o ON o.id = i.org_id WHERE i.token_hash = $1 AND i.expires_at > now()',
+      [hashToken((req.body as { token: string }).token)]);
+    if (!rows[0]) throw new HttpError(400, DEAD_INVITE);
+    return rows[0];
+  });
+
+  app.post('/api/auth/join', { config: authLimit, schema: body({ token: inviteToken, name, password }, ['token', 'name', 'password']) }, async (req, reply) => {
+    const b = req.body as { token: string; name: string; password: string };
+    const tx = await db.connect();
+    let userId: string, orgId: string;
+    try {
+      await tx.query('BEGIN');
+      const inv = (await tx.query('DELETE FROM invitations WHERE token_hash = $1 AND expires_at > now() RETURNING org_id, email, role', [hashToken(b.token)])).rows[0];
+      if (!inv) throw new HttpError(400, DEAD_INVITE);
+      const u = await tx.query('INSERT INTO users (email, name, password_hash) VALUES ($1,$2,$3) ON CONFLICT (email) DO NOTHING RETURNING id', [inv.email, b.name.trim(), await hashPassword(b.password)]);
+      if (!u.rows[0]) throw new HttpError(409, 'You already have an account. Ask the workspace admin to add you again, then sign in.');
+      userId = u.rows[0].id; orgId = inv.org_id;
+      await tx.query('INSERT INTO memberships (org_id, user_id, role) VALUES ($1,$2,$3)', [orgId, userId, inv.role]);
+      await tx.query("SELECT set_config('app.org_id', $1, true)", [orgId]);
+      await audit(tx, orgId, userId, 'member.joined', inv.email, { role: inv.role }, req.ip);
+      await tx.query('COMMIT');
+    } catch (err) {
+      await tx.query('ROLLBACK');
+      throw err;
+    } finally {
+      tx.release();
     }
     await setSession(reply, userId, orgId);
     return reply.status(201).send({ ok: true });
@@ -177,12 +223,13 @@ export async function buildApp(db: Db, opts: { production?: boolean; logger?: bo
     const workspaces = (await db.query(
       'SELECT o.id, o.name, m.role FROM memberships m JOIN organizations o ON o.id = m.org_id WHERE m.user_id = $1 ORDER BY o.name', [req.auth.userId])).rows;
     const active = workspaces.find((w) => w.id === req.auth.orgId) ?? null;
-    return { user, workspaces, activeWorkspace: active, permissions: active ? permissionsFor(active.role) : [] };
+    return { user, workspaces, activeWorkspace: active, permissions: active ? permissionsFor(active.role) : [], canCreateWorkspace: await canCreateWorkspace(user.id) };
   });
 
   // ---------- workspaces ----------
   app.post('/api/workspaces', { preHandler: requireAuth, schema: body({ name }, ['name']) }, async (req) => {
     const { name: wsName } = req.body as { name: string };
+    if (!await canCreateWorkspace(req.auth.userId)) throw new HttpError(403, 'Only workspace owners and admins can create another workspace');
     const orgId = (await db.query('INSERT INTO organizations (name) VALUES ($1) RETURNING id', [wsName.trim()])).rows[0].id;
     await db.query("INSERT INTO memberships (org_id, user_id, role) VALUES ($1,$2,'owner')", [orgId, req.auth.userId]);
     await db.query('UPDATE sessions SET active_org_id = $1 WHERE token_hash = $2', [orgId, req.auth.tokenHash]);
@@ -226,17 +273,48 @@ export async function buildApp(db: Db, opts: { production?: boolean; logger?: bo
     return rows[0].role as Role;
   };
 
-  // shortcut: adds an already-registered user; email invitations for new users need an email provider (later stage).
-  app.post('/api/workspace/members', { preHandler: requirePerm('members:manage'), schema: body({ email, role }, ['email', 'role']) }, async (req) => {
+  // Adds someone who has an account; anyone else gets an invitation link to create one.
+  app.post('/api/workspace/members', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } }, preHandler: requirePerm('members:manage'), schema: body({ email, role }, ['email', 'role']) }, async (req) => {
     const b = req.body as { email: string; role: Role };
     assertCanManage(req.auth.role!, b.role);
-    const u = await db.query('SELECT id FROM users WHERE email = $1', [b.email.toLowerCase()]);
-    if (!u.rows[0]) throw new HttpError(404, 'No registered user with this email. Ask them to create an account first.');
+    const to = b.email.toLowerCase();
+    const pending = (await db.query('SELECT role FROM invitations WHERE org_id = $1 AND email = $2', [req.auth.orgId, to])).rows[0];
+    if (pending) assertCanManage(req.auth.role!, pending.role); // inviting again replaces the earlier link
+    const u = await db.query('SELECT id FROM users WHERE email = $1', [to]);
+    if (!u.rows[0]) {
+      const token = newSessionToken(), link = `${(publicUrl ?? '').replace(/\/+$/, '')}/join#${token}`; // only a path when PUBLIC_URL is unset
+      await db.query(`INSERT INTO invitations (org_id, email, role, token_hash, invited_by, expires_at) VALUES ($1,$2,$3,$4,$5, now() + interval '7 days')
+        ON CONFLICT (org_id, email) DO UPDATE SET role = excluded.role, token_hash = excluded.token_hash, invited_by = excluded.invited_by, expires_at = excluded.expires_at`,
+        [req.auth.orgId, to, b.role, hashToken(token), req.auth.userId]);
+      await tenant(req, (tx) => audit(tx, req.auth.orgId!, req.auth.userId, 'member.invited', to, { role: b.role }, req.ip));
+      const org = (await db.query('SELECT name FROM organizations WHERE id = $1', [req.auth.orgId])).rows[0].name;
+      const emailed = !!mail && !!publicUrl && await mail(to, `Join ${org} on AD Network Social Studio`,
+        `You are invited to join ${org} on AD Network Social Studio.\n\nCreate your account here. The link works once, for 7 days:\n${link}\n\nIf you did not expect this, ignore this email.\n`)
+        .then(() => true, (e) => { req.log.error(e, 'invitation email failed'); return false; });
+      return { ok: true, invited: true, link, emailed };
+    }
     const ins = await db.query('INSERT INTO memberships (org_id, user_id, role) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING user_id', [req.auth.orgId, u.rows[0].id, b.role]);
     if (!ins.rows[0]) throw new HttpError(409, 'Already a member');
+    await db.query('DELETE FROM invitations WHERE org_id = $1 AND email = $2', [req.auth.orgId, to]);
     await tenant(req, (tx) => audit(tx, req.auth.orgId!, req.auth.userId, 'member.added', b.email, { role: b.role }, req.ip));
     return { ok: true };
   });
+
+  app.get('/api/workspace/invitations', { preHandler: requirePerm('members:manage') }, async (req) =>
+    (await db.query('SELECT id, email, role, expires_at AS "expiresAt" FROM invitations WHERE org_id = $1 AND expires_at > now() ORDER BY email', [req.auth.orgId])).rows);
+
+  app.delete('/api/workspace/invitations/:id', { preHandler: requirePerm('members:manage'), schema: { params: { type: 'object', properties: { id: uuid } } } }, async (req) => {
+    const { id } = req.params as { id: string };
+    const inv = (await db.query('SELECT email, role FROM invitations WHERE id = $1 AND org_id = $2', [id, req.auth.orgId])).rows[0];
+    if (!inv) throw new HttpError(404, 'Invitation not found');
+    assertCanManage(req.auth.role!, inv.role);
+    await db.query('DELETE FROM invitations WHERE id = $1 AND org_id = $2', [id, req.auth.orgId]);
+    await tenant(req, (tx) => audit(tx, req.auth.orgId!, req.auth.userId, 'invitation.cancelled', inv.email, {}, req.ip));
+    return { ok: true };
+  });
+
+  // Links made by someone who lost their rights must not let them back in.
+  const dropInvitesBy = (orgId: string, userId: string) => db.query('DELETE FROM invitations WHERE org_id = $1 AND invited_by = $2', [orgId, userId]);
 
   app.patch('/api/workspace/members/:userId', { preHandler: requirePerm('members:manage'), schema: { params: { type: 'object', properties: { userId: uuid } }, ...body({ role }, ['role']) } }, async (req) => {
     const { userId } = req.params as { userId: string };
@@ -246,6 +324,7 @@ export async function buildApp(db: Db, opts: { production?: boolean; logger?: bo
     assertCanManage(req.auth.role!, newRole);
     if (current === 'owner' && newRole !== 'owner') await assertNotLastOwner(req.auth.orgId!, userId);
     await db.query('UPDATE memberships SET role = $1 WHERE org_id = $2 AND user_id = $3', [newRole, req.auth.orgId, userId]);
+    if (ROLE_RANK[newRole] < ROLE_RANK[current]) await dropInvitesBy(req.auth.orgId!, userId);
     await tenant(req, (tx) => audit(tx, req.auth.orgId!, req.auth.userId, 'member.role_changed', userId, { from: current, to: newRole }, req.ip));
     return { ok: true };
   });
@@ -256,6 +335,7 @@ export async function buildApp(db: Db, opts: { production?: boolean; logger?: bo
     assertCanManage(req.auth.role!, current);
     if (current === 'owner') await assertNotLastOwner(req.auth.orgId!, userId);
     await db.query('DELETE FROM memberships WHERE org_id = $1 AND user_id = $2', [req.auth.orgId, userId]);
+    await dropInvitesBy(req.auth.orgId!, userId);
     await db.query('UPDATE sessions SET active_org_id = NULL WHERE user_id = $1 AND active_org_id = $2', [userId, req.auth.orgId]);
     await tenant(req, (tx) => audit(tx, req.auth.orgId!, req.auth.userId, 'member.removed', userId, { role: current }, req.ip));
     return { ok: true };

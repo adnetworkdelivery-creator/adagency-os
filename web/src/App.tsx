@@ -31,6 +31,7 @@ export function App() {
   useEffect(() => { refresh(); }, [refresh]);
 
   if (pathname === '/reset') return <ResetPage onDone={() => { setNotice('Your password is changed. Sign in with the new one.'); setMe(null); nav('/', { replace: true }); }} />;
+  if (pathname === '/join') return <JoinPage onDone={() => refresh().then(() => nav('/', { replace: true }))} />;
   if (me === undefined) return <div className="center muted">Loading…</div>;
   if (me === null) return <AuthPage notice={notice} onDone={() => { setNotice(''); refresh(); }} />;
   return <Shell me={me} refresh={refresh} />;
@@ -85,9 +86,44 @@ function ResetPage({ onDone }: { onDone: () => void }) {
   );
 }
 
+/** Opened from an invitation link; the token is after the # in the address. */
+function JoinPage({ onDone }: { onDone: () => void }) {
+  const [token] = useState(() => location.hash.slice(1));
+  const [invite, setInvite] = useState<{ email: string; role: Role; workspace: string } | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    history.replaceState(history.state, '', '/join'); // keep the token out of the browser history
+    api('POST', '/auth/invitation', { token }).then(setInvite, (e) => setError(token ? e.message : 'Open the full invitation link again, or ask for a new one.'));
+  }, [token]);
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setError(''); setBusy(true);
+    try { await api('POST', '/auth/join', { token, ...Object.fromEntries(new FormData(e.currentTarget)) }); onDone(); } catch (err) { setError((err as Error).message); setBusy(false); }
+  };
+  return (
+    <AuthLayout>
+      <form className="card auth-card" onSubmit={submit}>
+        <h2>{invite ? `Join ${invite.workspace}` : 'Your invitation'}</h2>
+        {invite && <>
+          <p className="muted small">You will sign in as {invite.email}, with the role {invite.role}.</p>
+          <input type="hidden" autoComplete="username" value={invite.email} />
+          <label>Your name<input name="name" required maxLength={120} autoComplete="name" autoFocus /></label>
+          <label>Choose a password<input name="password" type="password" required minLength={10} maxLength={200} autoComplete="new-password" /><small className="muted">At least 10 characters.</small></label>
+        </>}
+        {!invite && !error && <p className="muted">Checking the link…</p>}
+        {error && <div className="error" role="alert">{error}</div>}
+        {invite && <button className="btn primary" disabled={busy}>{busy ? 'Please wait…' : 'Create account'}</button>}
+        <a className="btn link" href="/">Back to sign in</a>
+      </form>
+    </AuthLayout>
+  );
+}
+
 function AuthPage({ onDone, notice }: { onDone: () => void; notice: string }) {
   const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login');
   const [sentTo, setSentTo] = useState('');
+  const registration = useLoad<{ open: boolean }>('/auth/registration').data;
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -120,9 +156,10 @@ function AuthPage({ onDone, notice }: { onDone: () => void; notice: string }) {
           <button className="btn primary" disabled={busy}>{busy ? 'Please wait…' : { login: 'Sign in', register: 'Create account', forgot: 'Email me a link' }[mode]}</button>
         </>}
         {mode === 'login' && <button type="button" className="btn link" onClick={() => go('forgot')}>Forgot password?</button>}
-        <button type="button" className="btn link" onClick={() => go(mode === 'login' ? 'register' : 'login')}>
+        {mode === 'login' && registration?.open === false && <p className="muted small">New here? Ask your workspace admin for an invitation.</p>}
+        {(mode !== 'login' || registration?.open) && <button type="button" className="btn link" onClick={() => go(mode === 'login' ? 'register' : 'login')}>
           {{ login: 'New here? Create an account', register: 'Have an account? Sign in', forgot: 'Back to sign in' }[mode]}
-        </button>
+        </button>}
       </form>
     </AuthLayout>
   );
@@ -159,7 +196,7 @@ function Shell({ me, refresh }: { me: Me; refresh: () => void }) {
       <div className="main">
         <TopBar me={me} refresh={refresh} />
         <main className={`content ${/^\/studio\/(design|video)\/./.test(pathname) ? 'wide' : ''}`}>
-          {!me.activeWorkspace ? <NoWorkspace refresh={refresh} /> : (
+          {!me.activeWorkspace ? <NoWorkspace me={me} refresh={refresh} /> : (
             <Suspense fallback={<div className="muted">Loading…</div>}><Routes>
               <Route path="/" element={<Dashboard me={me} />} />
               <Route path="/activity" element={can('audit:read') ? <Activity /> : <Forbidden />} />
@@ -209,7 +246,7 @@ function TopBar({ me, refresh }: { me: Me; refresh: () => void }) {
         <select value={me.activeWorkspace?.id ?? ''} onChange={(e) => switchTo(e.target.value)}>
           {!me.activeWorkspace && <option value="">— none —</option>}
           {me.workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-          <option value="__new">+ New workspace…</option>
+          {me.canCreateWorkspace && <option value="__new">+ New workspace…</option>}
         </select>
       </label>
       {me.activeWorkspace && <BusinessSwitch orgId={me.activeWorkspace.id} />}
@@ -360,10 +397,12 @@ function Settings({ me, refresh }: { me: Me; refresh: () => void }) {
   const members = useLoad<Member[]>('/workspace/members');
   const canManage = me.permissions.includes('members:manage');
   const canRename = me.permissions.includes('workspace:update');
+  const [link, setLink] = useState<{ url: string; email: string; emailed: boolean } | null>(null);
   const [msg, setMsg] = useState<{ ok?: string; err?: string }>({});
+  const [invites, setInvites] = useState(0); // reloads the invitations
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setMsg({});
-    try { await fn(); setMsg({ ok }); members.reload(); refresh(); } catch (e) { setMsg({ err: (e as Error).message }); }
+    try { await fn(); setMsg({ ok }); members.reload(); setInvites((n) => n + 1); refresh(); } catch (e) { setMsg({ err: (e as Error).message }); }
   };
   const form = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); return Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>; };
 
@@ -397,21 +436,40 @@ function Settings({ me, refresh }: { me: Me; refresh: () => void }) {
           ))}</tbody>
         </table>
         {canManage && (
-          <form className="row add-member" onSubmit={(e) => { const f = form(e); const el = e.currentTarget; run(async () => { await api('POST', '/workspace/members', f); el.reset(); }, 'Member added'); }}>
+          <form className="row add-member" onSubmit={(e) => { const f = form(e); const el = e.currentTarget; setMsg({}); setLink(null);
+            api('POST', '/workspace/members', f).then((r) => {
+              el.reset(); members.reload(); setInvites((n) => n + 1);
+              if (r.invited) setLink({ url: new URL(r.link, location.origin).href, email: f.email, emailed: r.emailed }); else setMsg({ ok: 'Member added' });
+            }, (err) => setMsg({ err: err.message })); }}>
             <input name="email" type="email" placeholder="colleague@email.com" required aria-label="Member email" />
             <select name="role" defaultValue="editor" aria-label="Role">{ROLES.map((r) => <option key={r}>{r}</option>)}</select>
-            <button className="btn primary">Add member</button>
+            <button className="btn primary">Add or invite</button>
           </form>
         )}
+        {link && <div className="invite"><label>{link.emailed ? `Emailed to ${link.email}. You can also send the link yourself` : `Send this link to ${link.email} privately`} (works once, for 7 days)
+          <input readOnly value={link.url} onFocus={(e) => e.currentTarget.select()} /></label>
+          <button className="btn tiny" onClick={() => navigator.clipboard.writeText(link.url).then(() => setMsg({ ok: 'Link copied.' }))}>Copy</button></div>}
+        {canManage && <Invitations key={invites} onCancel={(id) => { setLink(null); run(() => api('DELETE', `/workspace/invitations/${id}`), 'Invitation cancelled'); }} />}
       </div>
     </Page>
   );
 }
 
-function NoWorkspace({ refresh }: { refresh: () => void }) {
+function Invitations({ onCancel }: { onCancel: (id: string) => void }) {
+  const list = useLoad<{ id: string; email: string; role: Role; expiresAt: string }[]>('/workspace/invitations').data;
+  if (!list?.length) return null;
+  return <>
+    <h3>Waiting to join</h3>
+    <table className="table"><thead><tr><th>Email</th><th>Role</th><th>Link works until</th><th /></tr></thead>
+      <tbody>{list.map((i) => <tr key={i.id}><td>{i.email}</td><td>{i.role}</td><td>{new Date(i.expiresAt).toLocaleDateString()}</td>
+        <td><button className="btn ghost danger" onClick={() => onCancel(i.id)}>Cancel</button></td></tr>)}</tbody></table>
+  </>;
+}
+
+function NoWorkspace({ me, refresh }: { me: Me; refresh: () => void }) {
   return (
     <Page title="No active workspace" subtitle="You are not a member of any workspace, or you were removed from the last one.">
-      <button className="btn primary" onClick={async () => { const name = prompt('Workspace name'); if (name?.trim()) { await api('POST', '/workspaces', { name }); refresh(); } }}>Create a workspace</button>
+      {!me.canCreateWorkspace ? <p>If you belong to another workspace, choose it at the top of the page. Otherwise ask an admin to add you again.</p> : <button className="btn primary" onClick={async () => { const name = prompt('Workspace name'); if (name?.trim()) { await api('POST', '/workspaces', { name }); refresh(); } }}>Create a workspace</button>}
     </Page>
   );
 }

@@ -2,7 +2,7 @@ import type { Feature } from '../../shared/features.ts';
 import type { DirectionId } from '../../shared/directions.ts';
 export type Role ='owner' | 'admin' | 'editor' | 'viewer' | 'client';
 export type Workspace = { id: string; name: string; role: Role };
-export type Me = { user: { id: string; email: string; name: string }; workspaces: Workspace[]; activeWorkspace: Workspace | null; permissions: string[] };
+export type Me = { user: { id: string; email: string; name: string }; workspaces: Workspace[]; activeWorkspace: Workspace | null; permissions: string[]; canCreateWorkspace: boolean };
 
 export class ApiError extends Error {
   status: number;

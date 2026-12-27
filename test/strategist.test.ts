@@ -15,8 +15,8 @@ const fakeAi: AiCall = async (req) => { calls.push(req); return { text: next.tex
 before(async () => {
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate(db);
-  app = await buildApp(db, { ai: fakeAi });
-  noAi = await buildApp(db, { ai: null });
+  app = await buildApp(db, { openRegistration: true, ai: fakeAi });
+  noAi = await buildApp(db, { openRegistration: true, ai: null });
 });
 after(async () => { await app.close(); await noAi.close(); await db.end(); });
 

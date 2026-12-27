@@ -19,8 +19,8 @@ before(async () => {
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate(db);
   process.env.UPLOAD_DIR ??= '/tmp/adagency-test-uploads';
-  app = await buildApp(db, { ai: fakeAi });
-  noAi = await buildApp(db, { ai: null });
+  app = await buildApp(db, { openRegistration: true, ai: fakeAi });
+  noAi = await buildApp(db, { openRegistration: true, ai: null });
 });
 after(async () => { await app.close(); await noAi.close(); await db.end(); });
 
@@ -107,7 +107,7 @@ test('AI access: permissions, other businesses, unconfigured server, bad input',
 });
 
 test('three directions: one plan, three different briefs and scenes; saved offer kept, invented numbers and misspelt names replaced', async () => {
-  const own = await buildApp(db, { ai: fakeAi }); // its own rate limits
+  const own = await buildApp(db, { openRegistration: true, ai: fakeAi }); // its own rate limits
   const call2 = (u: string, payload: object) => call('POST', u, owner, payload, own);
   const url = `/api/businesses/${biz}/creative/concepts`, body = { ...brief(), directions: true };
   const brief1 = { subheadline: '', rationale: 'r' };

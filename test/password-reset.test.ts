@@ -9,7 +9,7 @@ let app: Awaited<ReturnType<typeof buildApp>>, ip = 1;
 before(async () => {
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate(db);
-  app = await buildApp(db, { ai: null, meta: null, publicUrl: 'https://studio.test/', mail: async (to, subject, text) => { sent.push({ to, subject, text }); } });
+  app = await buildApp(db, { openRegistration: true, ai: null, meta: null, publicUrl: 'https://studio.test/', mail: async (to, subject, text) => { sent.push({ to, subject, text }); } });
 });
 after(async () => { await app.close(); await db.end(); });
 
@@ -69,7 +69,7 @@ test('links expire, are limited per account, and only touch their own account', 
 });
 
 test('without email the server says so instead of pretending, and guessing is throttled', async () => {
-  const plain = await buildApp(db, { ai: null, meta: null, mail: null, publicUrl: 'https://studio.test' });
+  const plain = await buildApp(db, { openRegistration: true, ai: null, meta: null, mail: null, publicUrl: 'https://studio.test' });
   assert.equal((await post('forgot', { email: 'a@pr.test' }, {}, plain)).statusCode, 503);
   await plain.close();
   let last = 0;

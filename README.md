@@ -51,7 +51,7 @@ In production the server refuses to start with such a role.
 
 **Uploads.** Images are checked by their bytes (PNG/JPEG/WebP; SVG refused), max 10 MB, stored under `UPLOAD_DIR` (default `./uploads`), served only to members who can see that business.
 
-**Security in place.** Login/register rate limiting, constant-time login (no account enumeration), JSON-only mutating requests (CSRF), helmet security headers + CSP, input validation on every route, audit log of significant actions, secrets only in server env.
+**Security in place.** Accounts by invitation only (after the first), login/register rate limiting, constant-time login (no account enumeration), JSON-only mutating requests (CSRF), helmet security headers + CSP, input validation on every route, audit log of significant actions, secrets only in server env.
 
 ## External services and costs
 

@@ -21,8 +21,8 @@ before(async () => {
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate(db);
   process.env.UPLOAD_DIR ??= '/tmp/adagency-test-uploads';
-  app = await buildApp(db, { ai: null });
-  aiApp = await buildApp(db, { ai: async (q) => { aiSeen = q; return { text: JSON.stringify({ script: 'Meet the Air Fryer. Shop now at Easy Buy.' }), model: 'claude-opus-5-5', inputTokens: 900, outputTokens: 40, refused: false }; } });
+  app = await buildApp(db, { openRegistration: true, ai: null });
+  aiApp = await buildApp(db, { openRegistration: true, ai: async (q) => { aiSeen = q; return { text: JSON.stringify({ script: 'Meet the Air Fryer. Shop now at Easy Buy.' }), model: 'claude-opus-5-5', inputTokens: 900, outputTokens: 40, refused: false }; } });
   execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', "aevalsrc='0.8*sin(2*PI*880*t)*exp(-40*mod(t+10-0.13\\,0.5))':s=44100:d=20", '-c:a', 'libmp3lame', join(dir, 'beat.mp3')]);
 });
 after(async () => { await app.close(); await aiApp.close(); await db.end(); });

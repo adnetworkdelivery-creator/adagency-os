@@ -15,7 +15,7 @@ let app: Awaited<ReturnType<typeof buildApp>>;
 before(async () => {
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate(db);
-  app = await buildApp(db, { production: true, ai: null, meta: { cfg, graph } });
+  app = await buildApp(db, { openRegistration: true, production: true, ai: null, meta: { cfg, graph } });
   await app.ready();
 });
 after(async () => { await app.close(); await db.end(); });
@@ -34,7 +34,7 @@ function routes() {
   return out.filter(([, p]) => p.startsWith('/api/'));
 }
 // Routes that must work without a session: sign-up/in, health, and Meta's own callbacks (state- or HMAC-checked).
-const PUBLIC = new Set(['POST /api/auth/register', 'POST /api/auth/login', 'POST /api/auth/logout', 'POST /api/auth/forgot', 'POST /api/auth/reset', 'GET /api/health', 'GET /api/meta/callback',
+const PUBLIC = new Set(['POST /api/auth/register', 'POST /api/auth/login', 'POST /api/auth/logout', 'POST /api/auth/forgot', 'POST /api/auth/reset', 'GET /api/auth/registration', 'POST /api/auth/invitation', 'POST /api/auth/join', 'GET /api/health', 'GET /api/meta/callback',
   'POST /api/meta/deauthorize', 'POST /api/meta/data-deletion', 'GET /api/meta/deletion-status', 'GET /api/meta/authorize', 'GET /api/meta/invite/:token', 'GET /api/me',
   'GET /api/public/post-image', // Instagram fetches a post's picture; needs an encrypted link that expires (posts.test.ts)
 ]);

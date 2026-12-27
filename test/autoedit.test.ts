@@ -20,7 +20,7 @@ before(async () => {
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate(db);
   process.env.UPLOAD_DIR ??= '/tmp/adagency-test-uploads';
-  app = await buildApp(db, { ai: null });
+  app = await buildApp(db, { openRegistration: true, ai: null });
   // Moving 3 s | black 1 s | moving 3 s | frozen 2 s: the black and frozen parts are dead time.
   const src = (f: string, d: number) => ['-f', 'lavfi', '-i', `${f}${f.includes('=') ? ':' : '='}s=320x180:r=30:d=${d}`];
   ff(...src('testsrc', 3), ...src('color=c=black', 1), ...src('testsrc2', 3), ...src('color=c=blue', 2),

@@ -15,9 +15,9 @@ Concise record so each stage continues from here instead of re-reading the codeb
 **Verified**: `npm test` 6/6 pass, `npm run typecheck` clean, production build, browser end-to-end run (register → dashboard → rename → activity → planned module → sign out).
 
 **Known limits**
-- Members can only be added if they already registered (no email invites yet).
+- ~~Members can only be added if they already registered.~~ Solved by invitations (see Registration control).
 - Rate limiting is in-memory (one server instance). Move to Redis/Postgres store if you run several instances.
-- No password reset yet (needs an email provider).
+- ~~No password reset yet.~~ Added later (see Password reset).
 
 ## Stage 2 — Businesses, brand profiles, products, client access ✅ (2026-12-19)
 
@@ -365,6 +365,7 @@ Limits:
 - **Posting:** Facebook Pages and Instagram through Meta's own API, with approval, scheduling and a calendar.
 - **Studio interface:** new name, logo and light theme; side-by-side comparison of new or saved designs; History keeps every generated set (`generations` table) even when it was not saved.
 - **Password reset:** a one-time emailed link (free with Gmail), or `npm run reset-link` on the server when email is not set up (`docs/DEPLOY.md`).
+- **Registration control:** only the first account can sign up freely; everyone else joins through a one-time invitation from Settings > Members. Clients and removed people cannot start workspaces of their own. `OPEN_REGISTRATION=on` restores open sign-up.
 - The database, container image and repository keep the name `adagency`, so existing installs upgrade without changes.
 
 ## Status
