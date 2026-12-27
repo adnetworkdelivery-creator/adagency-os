@@ -295,7 +295,7 @@ function ProductForm({ b, p, onDone, onCancel }: { b: Business; p: Product | nul
       <label>Price ({b.currency})<input name="price" type="number" min={0} step="0.01" defaultValue={p?.price ?? ''} /></label>
       <label>Original price (if on promotion)<input name="compareAtPrice" type="number" min={0} step="0.01" defaultValue={p?.compareAtPrice ?? ''} /></label>
       <label className="full">Promotional offer<input name="offer" maxLength={200} defaultValue={p?.offer} placeholder="e.g. 20% off this weekend · Free delivery" /></label>
-      <label className="full">Description<textarea name="description" rows={3} maxLength={4000} defaultValue={p?.description} placeholder="Key features and benefits customers care about" /></label>
+      <label className="full">Description <small className="muted">(one selling point per line, "Title - detail": they become the icon rows on promo posters)</small><textarea name="description" rows={5} maxLength={4000} defaultValue={p?.description} placeholder={'Easy to fly - Beginner friendly\nDurable design - Built to last\n360° stunts - Awesome flips\nRechargeable - Longer playtime'} /></label>
       <label>Category<input name="category" maxLength={120} defaultValue={p?.category} /></label>
       <label>SKU / code<input name="sku" maxLength={80} defaultValue={p?.sku} /></label>
       <label className="check full"><input type="checkbox" name="active" defaultChecked={p?.active ?? true} />Available (shown to the studios and campaigns)</label>

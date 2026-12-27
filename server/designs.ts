@@ -12,7 +12,7 @@ const num = (minimum: number, maximum: number) => ({ type: 'number', minimum, ma
 const color = { type: 'string', pattern: '^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|transparent)$' } as const;
 const uuid = { type: 'string', format: 'uuid' } as const;
 const str = (maxLength: number) => ({ type: 'string', maxLength }) as const;
-export const ICONS = ['star', 'check', 'arrow', 'heart', 'phone', 'pin', 'truck', 'cart', 'tag', 'clock', 'zap', 'percent'] as const;
+export const ICONS = ['star', 'check', 'arrow', 'heart', 'phone', 'pin', 'truck', 'cart', 'tag', 'clock', 'zap', 'percent', 'shield', 'sun', 'wifi', 'battery', 'rotate', 'gift', 'award', 'smile', 'chat', 'thumbsup'] as const;
 
 const layer = {
   type: 'object', additionalProperties: false, required: ['id', 'type', 'x', 'y', 'width', 'height'],
