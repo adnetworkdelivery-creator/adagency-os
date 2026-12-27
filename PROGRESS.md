@@ -364,6 +364,7 @@ Limits:
 - **Three concepts:** one product gives three different posters, with free image scenes and automatic checks.
 - **Posting:** Facebook Pages and Instagram through Meta's own API, with approval, scheduling and a calendar.
 - **Studio interface:** new name, logo and light theme; side-by-side comparison of new or saved designs; History keeps every generated set (`generations` table) even when it was not saved.
+- **Password reset:** a one-time emailed link (free with Gmail), or `npm run reset-link` on the server when email is not set up (`docs/DEPLOY.md`).
 - The database, container image and repository keep the name `adagency`, so existing installs upgrade without changes.
 
 ## Status

@@ -84,6 +84,26 @@ Settings are documented in `.env.example`. These matter in production:
 - Containers run as a non-root user. Secrets live only in `.env` on the server, never in the image or the browser bundle (`test/security.test.ts` checks the built bundle).
 - Session cookies are `HttpOnly`, `Secure` and `SameSite=Lax`, and HSTS is sent.
 
+### Forgotten passwords
+
+"Forgot password?" on the sign-in page emails a one-time link that works for 1 hour. It is free with a Gmail account:
+
+1. Turn on 2-Step Verification for the Google account, then create an app password at <https://myaccount.google.com/apppasswords>. Work, school and Advanced Protection accounts may not offer this.
+2. Add to `.env`, with `PUBLIC_URL` also set:
+   ```
+   SMTP_USER=you@gmail.com
+   SMTP_PASS=the16letterpassword
+   ```
+3. Run `docker compose up -d`, then try "Forgot password?" with your own address.
+
+For another email provider also set `SMTP_HOST`, `SMTP_PORT` and, if needed, `MAIL_FROM` (see `.env.example`). Changing the Google account's password cancels its app passwords.
+
+**Without email**, whoever runs the server can make the same kind of link. Send it to the person privately:
+
+```bash
+docker compose exec app npm run reset-link -- person@example.com
+```
+
 ## 4. Backups
 
 `scripts/backup.sh` writes a database dump and an archive of uploaded and rendered files to `backups/`, keeping 14 days.

@@ -34,7 +34,7 @@ function routes() {
   return out.filter(([, p]) => p.startsWith('/api/'));
 }
 // Routes that must work without a session: sign-up/in, health, and Meta's own callbacks (state- or HMAC-checked).
-const PUBLIC = new Set(['POST /api/auth/register', 'POST /api/auth/login', 'POST /api/auth/logout', 'GET /api/health', 'GET /api/meta/callback',
+const PUBLIC = new Set(['POST /api/auth/register', 'POST /api/auth/login', 'POST /api/auth/logout', 'POST /api/auth/forgot', 'POST /api/auth/reset', 'GET /api/health', 'GET /api/meta/callback',
   'POST /api/meta/deauthorize', 'POST /api/meta/data-deletion', 'GET /api/meta/deletion-status', 'GET /api/meta/authorize', 'GET /api/meta/invite/:token', 'GET /api/me',
   'GET /api/public/post-image', // Instagram fetches a post's picture; needs an encrypted link that expires (posts.test.ts)
 ]);

@@ -42,6 +42,8 @@ TOKEN_ENCRYPTION_KEY=$key
 # ANTHROPIC_API_KEY=
 # META_APP_ID=
 # META_APP_SECRET=
+# SMTP_USER=
+# SMTP_PASS=
 "@ | Set-Content -Encoding ascii .env
   Write-Host "Created .env for $domain (back it up: it holds the database passwords and the token key)."
 }
