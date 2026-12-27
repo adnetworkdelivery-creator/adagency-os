@@ -16,17 +16,17 @@ type Spec = {
 type Draft = { id: string; businessId: string; strategyId: string | null; name: string; spec: Spec; status: 'draft' | 'published'; metaCampaignId: string | null; updatedAt: string; approvalStatus?: string | null };
 type Full = Draft & { check: { errors: string[]; warnings: string[]; tips: string[] }; currency: string;
   strategy: { audiences: { name: string; description: string; ageMin: number; ageMax: number; gender: string; locations: string; interests: string[] }[]; budgetNote: string; placements: string[] } | null };
-type Creatives = { designs: { id: string; name: string; width: number; height: number; thumbnail: string | null; ready: boolean; stale: boolean }[];
+export type Creatives = { designs: { id: string; name: string; width: number; height: number; thumbnail: string | null; ready: boolean; stale: boolean }[];
   videos: { id: string; name: string; renderId: string | null; width: number; height: number; duration: number; ready: boolean }[] };
-type MetaAsset = { id: string; type: 'ad_account' | 'page' | 'instagram'; name: string; details: Record<string, any>; linked: boolean; available: boolean };
+export type MetaAsset = { id: string; type: 'ad_account' | 'page' | 'instagram'; name: string; details: Record<string, any>; linked: boolean; available: boolean };
 
 const OBJECTIVES: Record<string, string> = { awareness: 'Awareness (reach)', traffic: 'Traffic (link clicks)', engagement: 'Engagement', leads: 'Leads (website, needs pixel)', sales: 'Sales (website, needs pixel)', app_promotion: 'App promotion (not supported)' };
 const CTAS = ['SHOP_NOW', 'LEARN_MORE', 'SIGN_UP', 'BOOK_NOW', 'CONTACT_US', 'GET_OFFER', 'ORDER_NOW', 'SUBSCRIBE', 'GET_QUOTE', 'APPLY_NOW', 'DOWNLOAD', 'CALL_NOW', 'SEND_MESSAGE', 'WHATSAPP_MESSAGE'];
 const META_PLACEMENT_IDS = ['fb_feed', 'ig_feed', 'ig_stories', 'fb_reels', 'ig_reels'];
 const SPECIAL: Record<string, string> = { NONE: 'None', HOUSING: 'Housing', EMPLOYMENT: 'Employment', FINANCIAL_PRODUCTS_SERVICES: 'Financial products and services', ISSUES_ELECTIONS_POLITICS: 'Social issues, elections or politics' };
 const nice = (s: string) => s.replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase());
-const local = (iso: string | null) => (iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 16) : '');
-const NoBusiness = ({ title }: { title: string }) => <Page title={title}><div className="card empty">Choose a business in the top bar, or <Link to="/businesses">open one from the list</Link>.</div></Page>;
+export const local = (iso: string | null) => (iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 16) : '');
+export const NoBusiness = ({ title }: { title: string }) => <Page title={title}><div className="card empty">Choose a business in the top bar, or <Link to="/businesses">open one from the list</Link>.</div></Page>;
 
 // ---------------------------------------------------------------- list
 export function CampaignsPage({ me }: { me: Me }) {
@@ -238,9 +238,9 @@ function AdEditor({ i, ad, setAd, creatives, remove, draftId, pageName, link }: 
 
 // ---------------------------------------------------------------- approvals
 type Approval = { id: string; kind: string; status: string; draftId: string | null; payloadHash: string; requestedAt: string; requestedBy: string | null; decidedAt: string | null; decidedBy: string | null;
-  note: string | null; error: string | null; result: any; executedAt: string | null;
+  note: string | null; error: string | null; result: any; executedAt: string | null; runAt: string | null;
   summary: { business: string; account: string; campaign: string; action: string; changes: { label: string; from?: string; to: string }[]; budgetImpact: string; risks: string[] } };
-const A_STATUS: Record<string, string> = { pending: 'Waiting for approval', approved: 'Approved · sending to Meta', executing: 'Sending to Meta', done: 'Done on Meta', failed: 'Failed', rejected: 'Rejected', cancelled: 'Cancelled' };
+export const A_STATUS: Record<string, string> = { pending: 'Waiting for approval', approved: 'Approved · sending to Meta', executing: 'Sending to Meta', done: 'Done on Meta', failed: 'Failed', rejected: 'Rejected', cancelled: 'Cancelled' };
 
 export function ApprovalsPage({ me }: { me: Me }) {
   const [bizId] = useActiveBusiness(me.activeWorkspace!.id);
@@ -248,34 +248,38 @@ export function ApprovalsPage({ me }: { me: Me }) {
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [err, setErr] = useState('');
   const canApprove = me.permissions.includes('campaigns:approve'), canWrite = me.permissions.includes('business:write');
-  const busy = list.data?.some((a) => a.status === 'approved' || a.status === 'executing');
+  const busy = list.data?.some((a) => a.status === 'executing' || (a.status === 'approved' && (!a.runAt || new Date(a.runAt) <= new Date())));
   useEffect(() => { if (!busy) return; const t = setInterval(list.reload, 3000); return () => clearInterval(t); }, [busy]);
   if (!bizId) return <NoBusiness title="Approvals" />;
   const act = async (fn: () => Promise<unknown>) => { setErr(''); try { await fn(); } catch (e) { setErr((e as Error).message); } await list.reload(); };
   const decide = (a: Approval, decision: 'approve' | 'reject') => act(() => api('POST', `/approvals/${a.id}/decide`, { decision, payloadHash: a.payloadHash, note: notes[a.id] ?? '' }));
+  const withdraw = (a: Approval) => canWrite && <button className="btn ghost" onClick={() => act(() => api('POST', `/approvals/${a.id}/cancel`))}>Withdraw</button>;
   return (
-    <Page title="Approvals" subtitle="Every publish, budget, targeting, pause or delete action waits here. The server sends only the exact change an admin approves.">
+    <Page title="Approvals" subtitle="Every post, campaign, budget, targeting, pause or delete action waits here. The server sends only the exact change an admin approves.">
       {err && <div className="error">{err}</div>}
       {!canApprove && <div className="notice">You can request changes; a workspace admin or owner approves them.</div>}
-      {list.data?.length === 0 && <div className="card empty">No requests yet. Prepare one in <Link to="/campaigns">Campaigns</Link> or from a live campaign in <Link to="/meta">Meta Ads Manager</Link>.</div>}
+      {list.data?.length === 0 && <div className="card empty">No requests yet. Prepare a post in the <Link to="/calendar">Calendar</Link>, a campaign in <Link to="/campaigns">Campaigns</Link> or from a live campaign in <Link to="/meta">Meta Ads Manager</Link>.</div>}
       {list.data?.map((a) => (
         <div key={a.id} className={`card approval approval-${a.status}`}>
-          <div className="row wrap"><b>{a.summary.action}</b><span className={`pill ${a.status === 'done' ? 'pill-ok' : a.status === 'failed' || a.status === 'pending' ? 'pill-warn' : ''}`}>{A_STATUS[a.status]}</span>
+          <div className="row wrap"><b>{a.summary.action}</b><span className={`pill ${a.status === 'done' ? 'pill-ok' : a.status === 'failed' || a.status === 'pending' ? 'pill-warn' : ''}`}>{a.kind === 'post' && a.status === 'approved' && a.runAt ? 'Approved · scheduled' : A_STATUS[a.status]}</span>
             <small className="muted push">Requested by {a.requestedBy ?? 'someone'} · {new Date(a.requestedAt).toLocaleString()}</small></div>
-          <dl className="approval-head small"><dt>Business</dt><dd>{a.summary.business}</dd><dt>Ad account</dt><dd>{a.summary.account}</dd><dt>Campaign</dt><dd>{a.summary.campaign}{a.draftId && <> · <Link to={`/campaigns/${a.draftId}`}>open draft</Link></>}</dd></dl>
-          <table className="table small"><thead><tr><th>Setting</th>{a.summary.changes.some((c) => c.from != null) && <th>Current (from Meta)</th>}<th>Proposed</th></tr></thead>
+          <dl className="approval-head small"><dt>Business</dt><dd>{a.summary.business}</dd><dt>{a.kind === 'post' ? 'Account' : 'Ad account'}</dt><dd>{a.summary.account}</dd><dt>{a.kind === 'post' ? 'Design' : 'Campaign'}</dt><dd>{a.summary.campaign}{a.draftId && <> · <Link to={`/campaigns/${a.draftId}`}>open draft</Link></>}</dd>
+            {a.kind === 'post' && <><dt>Goes out</dt><dd><b>{a.runAt ? new Date(a.runAt).toLocaleString() : 'As soon as it is approved'}</b></dd></>}</dl>
+          {a.kind === 'post' && <img className="approval-img" src={`/api/approvals/${a.id}/image`} alt={`Picture of ${a.summary.campaign}`} />}
+          <table className="table small approval-table"><thead><tr><th>Setting</th>{a.summary.changes.some((c) => c.from != null) && <th>Current (from Meta)</th>}<th>Proposed</th></tr></thead>
             <tbody>{a.summary.changes.map((c) => <tr key={c.label}><td>{c.label}</td>{a.summary.changes.some((x) => x.from != null) && <td>{c.from ?? '—'}</td>}<td>{c.to}</td></tr>)}</tbody></table>
           <p className="small"><b>Budget impact:</b> {a.summary.budgetImpact}</p>
           {a.summary.risks.length > 0 && <div className="small"><b>Risks</b><ul>{a.summary.risks.map((r) => <li key={r}>{r}</li>)}</ul></div>}
           {a.status === 'pending' && <div className="row wrap">
             {canApprove && <><input placeholder="Note (optional)" value={notes[a.id] ?? ''} onChange={(e) => setNotes({ ...notes, [a.id]: e.target.value })} />
-              <button className="btn primary" onClick={() => confirm(`Approve and send to Meta now?\n\n${a.summary.action}\n${a.summary.budgetImpact}`) && decide(a, 'approve')}>Approve and send to Meta</button>
+              <button className="btn primary" onClick={() => confirm(`${a.runAt ? `Approve? It goes out on ${new Date(a.runAt).toLocaleString()}.` : 'Approve and send to Meta now?'}\n\n${a.summary.action}\n${a.summary.budgetImpact}`) && decide(a, 'approve')}>{a.runAt ? 'Approve and schedule' : 'Approve and send to Meta'}</button>
               <button className="btn ghost danger" onClick={() => decide(a, 'reject')}>Reject</button></>}
-            {canWrite && <button className="btn ghost" onClick={() => act(() => api('POST', `/approvals/${a.id}/cancel`))}>Withdraw</button>}
+            {withdraw(a)}
           </div>}
+          {a.kind === 'post' && a.status === 'approved' && a.runAt && <div className="row">{withdraw(a)}</div>}
           {a.decidedAt && <small className="muted">{a.status === 'rejected' ? 'Rejected' : 'Approved'} by {a.decidedBy ?? 'someone'} · {new Date(a.decidedAt).toLocaleString()}{a.note && ` · “${a.note}”`}</small>}
           {a.status === 'cancelled' && a.note && <small className="muted"> · {a.note}</small>}
-          {a.status === 'done' && <p className="small ok-text">Meta confirmed{a.result?.campaignId ? `: campaign ${a.result.campaignId}, ad set ${a.result.adsetId}, ${a.result.ads?.length ?? 0} ad(s)${a.result.activated ? ', delivery started' : ', paused'}` : ''} · {new Date(a.executedAt!).toLocaleString()}</p>}
+          {a.status === 'done' && <p className="small ok-text">Meta confirmed{a.result?.campaignId ? `: campaign ${a.result.campaignId}, ad set ${a.result.adsetId}, ${a.result.ads?.length ?? 0} ad(s)${a.result.activated ? ', delivery started' : ', paused'}` : ''} · {new Date(a.executedAt!).toLocaleString()}{a.result?.link && <> · <a href={a.result.link} target="_blank" rel="noreferrer">See the post</a></>}</p>}
           {a.status === 'failed' && <p className="small error-text">{a.error}</p>}
           <small className="muted mono">Approval fingerprint {a.payloadHash.slice(0, 16)}…</small>
         </div>

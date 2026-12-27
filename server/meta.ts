@@ -10,8 +10,8 @@ import { HttpError } from './http.ts';
 // A connection is shown as connected only after Meta confirms the token (debug_token) and the user (/me).
 
 export const GRAPH_VERSION = process.env.META_GRAPH_VERSION || 'v26.0';
-// ads_management creates and changes campaigns; every such change runs only after a server-side approval (campaigns.ts).
-export const SCOPES = ['ads_read', 'ads_management', 'business_management', 'pages_show_list', 'pages_read_engagement', 'instagram_basic'];
+// ads_management creates and changes campaigns; pages_manage_posts and instagram_content_publish post (posts.ts). All of it runs only after a server-side approval (campaigns.ts).
+export const SCOPES = ['ads_read', 'ads_management', 'business_management', 'pages_show_list', 'pages_read_engagement', 'instagram_basic', 'pages_manage_posts', 'instagram_content_publish'];
 const REQUIRED = ['ads_read'];
 const STAFF_LINK_MIN = 15, CLIENT_LINK_DAYS = 7;
 
@@ -232,7 +232,7 @@ export async function metaRoutes(app: FastifyInstance, { db, requirePerm, tenant
     const biz = await withTenant(db, r.org_id, async (tx) => (await tx.query('SELECT name FROM businesses WHERE id = $1', [r.business_id])).rows[0]?.name ?? '');
     const q = new URLSearchParams({ client_id: cfg.appId, redirect_uri: redirectUri(), state, response_type: 'code', ...(cfg.configId ? { config_id: cfg.configId } : { scope: SCOPES.join(',') }) });
     return page(reply, 200, `Connect ${biz} to Meta`, `<p><b>${esc(r.org)}</b> asks for access to the Meta advertising assets of <b>${esc(biz)}</b>, used only for this business:</p>
-<ul><li>View your ad accounts, campaigns, ad sets, ads, budgets and results (ads_read)</li><li>Create campaigns and change budgets, targeting and status (ads_management)</li><li>See the Business Manager, Pages and Instagram accounts you choose (business_management, pages_show_list, pages_read_engagement, instagram_basic)</li></ul>
+<ul><li>View your ad accounts, campaigns, ad sets, ads, budgets and results (ads_read)</li><li>Create campaigns and change budgets, targeting and status (ads_management)</li><li>Publish posts to the Pages and Instagram accounts you choose (pages_manage_posts, instagram_content_publish)</li><li>See the Business Manager, Pages and Instagram accounts you choose (business_management, pages_show_list, pages_read_engagement, instagram_basic)</li></ul>
 <p>Nothing is published or changed until a person with approval rights approves that exact change; only the approved change is sent. Meta shows you which accounts to share, and you can remove access at any time in your Facebook settings under Business Integrations.</p>
 <p><a class="btn" href="https://www.facebook.com/${GRAPH_VERSION}/dialog/oauth?${esc(q.toString())}">Continue with Facebook</a></p><small>Link valid until ${esc(new Date(r.expires_at).toUTCString())}.</small>`);
   });

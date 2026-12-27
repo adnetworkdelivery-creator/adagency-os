@@ -10,6 +10,7 @@ import { enqueue, ffmpeg } from './media.ts';
 import { fileExists, storagePath } from './storage.ts';
 import { PLACEMENTS } from '../shared/platforms.ts';
 import { META_CTAS, OBJECTIVES } from './strategist.ts';
+import { maybeSent, POST_SCOPE, publishPost, type PostPayload } from './posts.ts';
 import { budget, liveToken, markExpired, metaCaller, metaFailure, MetaError, toMinor, type MetaConfig, type MetaGraph } from './meta.ts';
 
 // Stage 12: campaigns prepared from the platform's creatives, and the approval gate in front of every change sent to Meta.
@@ -221,7 +222,11 @@ type MetaDeps = { cfg: MetaConfig; graph: MetaGraph; pollMs?: number };
 export async function executeApproval(db: Db, orgId: string, approvalId: string, meta: MetaDeps | null) {
   const t = <T>(fn: (tx: Tx) => Promise<T>) => withTenant(db, orgId, fn);
   const a = await t(async (tx) => (await tx.query(`UPDATE approvals SET status = 'executing' WHERE id = $1 AND status = 'approved' RETURNING *`, [approvalId])).rows[0]);
-  if (!a) return; // already run, rejected or cancelled
+  if (!a) {
+    // Only a job re-queued after the server died mid-post finds it still 'executing'. It is never sent again.
+    await t((tx) => tx.query(`UPDATE approvals SET status = 'failed', executed_at = now(), error = 'The server stopped while sending this post, so it may have gone out. Check the account before trying again.' WHERE id = $1 AND kind = 'post' AND status = 'executing'`, [approvalId]));
+    return; // already run, rejected or cancelled
+  }
   const result: Record<string, unknown> = {};
   let connId: string | null = null;
   try {
@@ -229,11 +234,13 @@ export async function executeApproval(db: Db, orgId: string, approvalId: string,
     if (!meta) throw new Error('Meta is not configured on this server');
     const { token, conn } = await t((tx) => liveToken(tx, a.business_id, meta.cfg));
     connId = conn.id;
-    if (!conn.scopes.includes('ads_management')) throw new Error('The Meta connection lacks ads_management. Reconnect and allow managing ads.');
+    const scope = a.payload.kind === 'post' ? POST_SCOPE[(a.payload as PostPayload).channel] : 'ads_management';
+    if (!conn.scopes.includes(scope)) throw new Error(`The Meta connection lacks ${scope}. Reconnect and allow ${a.payload.kind === 'post' ? 'posting' : 'managing ads'}.`);
     const g = (method: 'GET' | 'POST' | 'DELETE', path: string, params: Record<string, unknown> = {}, file?: Parameters<MetaGraph>[4]) =>
       meta.graph(method, path, Object.fromEntries(Object.entries(params).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)])), token, file);
     const p = a.payload;
     if (p.kind === 'publish') await publish(g, p, result, meta.pollMs ?? 5000);
+    else if (p.kind === 'post') await publishPost(t, a.business_id, p, token, result, meta);
     else {
       const o = await g('GET', p.objectId, { fields: 'account_id,status,daily_budget,targeting' });
       if (`act_${o.account_id}` !== p.account.metaId) throw new Error('The object no longer belongs to the approved ad account. Nothing was sent.');
@@ -244,15 +251,16 @@ export async function executeApproval(db: Db, orgId: string, approvalId: string,
     await t(async (tx) => {
       await tx.query(`UPDATE approvals SET status = 'done', result = $2, executed_at = now() WHERE id = $1`, [a.id, result]);
       if (p.kind === 'publish' && p.draftId) await tx.query(`UPDATE campaign_drafts SET status = 'published', meta_campaign_id = $2 WHERE id = $1`, [p.draftId, result.campaignId]);
-      await audit(tx, orgId, a.decided_by, 'campaign.executed', a.summary.campaign, { approvalId: a.id, kind: a.kind, result }, null);
+      await audit(tx, orgId, a.decided_by, p.kind === 'post' ? 'post.published' : 'campaign.executed', a.summary.campaign, { approvalId: a.id, kind: a.kind, result }, null);
     });
   } catch (e) {
     const msg = e instanceof MetaError ? metaFailure(e).message : String((e as Error).message ?? e);
-    const partial = result.campaignId ? ` Created so far: campaign ${result.campaignId} (left paused, so nothing is spent). Delete it in Meta or request its deletion here.` : '';
+    const partial = result.campaignId ? ` Created so far: campaign ${result.campaignId} (left paused, so nothing is spent). Delete it in Meta or request its deletion here.`
+      : maybeSent(result, e) ? ' Meta gave no clear answer, so the post may have gone out. Check the account before trying again.' : '';
     await t(async (tx) => {
       if (e instanceof MetaError && e.code === 190 && connId) await markExpired(tx, connId, e.message);
       await tx.query(`UPDATE approvals SET status = 'failed', error = $2, result = $3, executed_at = now() WHERE id = $1`, [a.id, (msg + partial).slice(0, 1000), result]);
-      await audit(tx, orgId, a.decided_by, 'campaign.execution_failed', a.summary.campaign, { approvalId: a.id, kind: a.kind, error: msg.slice(0, 300), result }, null);
+      await audit(tx, orgId, a.decided_by, a.kind === 'post' ? 'post.failed' : 'campaign.execution_failed', a.summary.campaign, { approvalId: a.id, kind: a.kind, error: msg.slice(0, 300), result }, null);
     });
   }
 }
@@ -313,8 +321,15 @@ export const markApprovalFailed = async (db: Db, orgId: string, id: string, erro
 const DRAFT_COLS = `d.id, d.business_id AS "businessId", d.strategy_id AS "strategyId", d.name, d.spec, d.status, d.meta_campaign_id AS "metaCampaignId",
   d.created_at AS "createdAt", d.updated_at AS "updatedAt"`;
 const APPROVAL_COLS = `a.id, a.business_id AS "businessId", a.draft_id AS "draftId", a.kind, a.status, a.summary, a.payload_hash AS "payloadHash",
-  a.requested_at AS "requestedAt", ru.name AS "requestedBy", a.decided_at AS "decidedAt", du.name AS "decidedBy", a.note, a.result, a.error, a.executed_at AS "executedAt"`;
+  a.requested_at AS "requestedAt", ru.name AS "requestedBy", a.decided_at AS "decidedAt", du.name AS "decidedBy", a.note, a.result, a.error, a.executed_at AS "executedAt", a.run_at AS "runAt"`;
 const APPROVAL_FROM = 'approvals a LEFT JOIN users ru ON ru.id = a.requested_by LEFT JOIN users du ON du.id = a.decided_by';
+
+export async function insertApproval(tx: Tx, req: any, businessId: string, kind: string, summary: any, payload: any, draftId: string | null, runAt: Date | null = null) {
+  const r = (await tx.query(`INSERT INTO approvals (org_id, business_id, draft_id, kind, summary, payload, payload_hash, requested_by, run_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+    [req.auth.orgId, businessId, draftId, kind, summary, payload, payloadHash(payload), req.auth.userId, runAt])).rows[0];
+  await audit(tx, req.auth.orgId, req.auth.userId, 'approval.requested', summary.campaign, { approvalId: r.id, kind, action: summary.action }, req.ip);
+  return r;
+}
 
 export async function campaignRoutes(app: FastifyInstance, { requirePerm, tenant, cfg, graph }: Ctx & { cfg: MetaConfig | null; graph: MetaGraph | null }) {
   const getDraft = async (tx: Tx, id: string) => {
@@ -323,12 +338,6 @@ export async function campaignRoutes(app: FastifyInstance, { requirePerm, tenant
     return d;
   };
   const withMeta = metaCaller(tenant, cfg, graph);
-  const insertApproval = async (tx: Tx, req: any, businessId: string, kind: string, summary: any, payload: any, draftId: string | null) => {
-    const r = (await tx.query(`INSERT INTO approvals (org_id, business_id, draft_id, kind, summary, payload, payload_hash, requested_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-      [req.auth.orgId, businessId, draftId, kind, summary, payload, payloadHash(payload), req.auth.userId])).rows[0];
-    await audit(tx, req.auth.orgId, req.auth.userId, 'approval.requested', summary.campaign, { approvalId: r.id, kind, action: summary.action }, req.ip);
-    return r;
-  };
 
   // ---------- drafts ----------
   app.get('/api/businesses/:id/campaigns', { preHandler: requirePerm('business:read'), schema: idParams }, async (req) => tenant(req, async (tx) =>
@@ -520,21 +529,22 @@ export async function campaignRoutes(app: FastifyInstance, { requirePerm, tenant
     const b = req.body as { decision: 'approve' | 'reject'; payloadHash: string; note?: string };
     if (b.decision === 'approve' && (!cfg || !graph)) throw new HttpError(503, 'Meta is not configured on this server');
     return tenant(req, async (tx) => {
-      const a = (await tx.query('SELECT id, status, kind, summary, payload, payload_hash FROM approvals WHERE id = $1 FOR UPDATE', [id])).rows[0];
+      const a = (await tx.query('SELECT id, status, kind, summary, payload, payload_hash, run_at FROM approvals WHERE id = $1 FOR UPDATE', [id])).rows[0];
       if (!a) throw new HttpError(404, 'Approval not found');
       if (a.status !== 'pending') throw new HttpError(409, `This request is already ${a.status}`);
       if (b.payloadHash !== a.payload_hash || payloadHash(a.payload) !== a.payload_hash) throw new HttpError(409, 'This request changed since you opened it. Review it again.');
+      if (b.decision === 'approve' && a.run_at && a.run_at < new Date()) throw new HttpError(409, 'The scheduled time has passed. Reject this and request the post again with a new time.');
       const status = b.decision === 'approve' ? 'approved' : 'rejected';
       await tx.query('UPDATE approvals SET status = $2, decided_by = $3, decided_at = now(), note = $4 WHERE id = $1', [id, status, req.auth.userId, b.note?.trim() || null]);
-      if (status === 'approved') await enqueue(tx, req.auth.orgId!, 'approval.execute', { approvalId: id });
+      if (status === 'approved') await enqueue(tx, req.auth.orgId!, 'approval.execute', { approvalId: id }, a.run_at);
       await audit(tx, req.auth.orgId!, req.auth.userId, `approval.${status}`, a.summary.campaign, { approvalId: id, kind: a.kind, action: a.summary.action, payloadHash: a.payload_hash }, req.ip);
       return { status };
     });
   });
 
   app.post('/api/approvals/:id/cancel', { preHandler: requirePerm('business:write'), schema: idParams }, async (req) => tenant(req, async (tx) => {
-    const r = (await tx.query(`UPDATE approvals SET status = 'cancelled', note = 'Withdrawn' WHERE id = $1 AND status = 'pending' RETURNING summary`, [(req.params as { id: string }).id])).rows[0];
-    if (!r) throw new HttpError(409, 'Only a pending request can be withdrawn');
+    const r = (await tx.query(`UPDATE approvals SET status = 'cancelled', note = 'Withdrawn' WHERE id = $1 AND (status = 'pending' OR (kind = 'post' AND status = 'approved')) RETURNING summary`, [(req.params as { id: string }).id])).rows[0];
+    if (!r) throw new HttpError(409, 'This can no longer be withdrawn');
     await audit(tx, req.auth.orgId!, req.auth.userId, 'approval.cancelled', r.summary.campaign, {}, req.ip);
     return { ok: true };
   }));

@@ -230,7 +230,7 @@ function EditorInner({ me, design }: { me: Me; design: Design }) {
       await api('PUT', `/designs/${design.id}/ad-image`, { image: fullSize(stageRef.current!, W, H, 1, { mimeType: 'image/jpeg', quality: 0.92 }) });
       setAdMsg(`Saved for ads at ${new Date().toLocaleTimeString()}`);
       const back = params.get('back');
-      if (back?.startsWith('/campaigns/')) navigate(back);
+      if (back?.startsWith('/campaigns/') || back?.startsWith('/calendar')) navigate(back);
     } catch (e) { setAdMsg((e as Error).message); }
   };
 
