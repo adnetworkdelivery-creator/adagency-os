@@ -44,7 +44,8 @@ export const documentSchema = {
   properties: {
     background: {
       type: 'object', additionalProperties: false, required: ['type', 'color'],
-      properties: { type: { type: 'string', enum: ['solid', 'linear', 'radial'] }, color, color2: color, angle: num(0, 360), assetId: { anyOf: [{ type: 'null' }, uuid] }, overlay: num(0, 1) },
+      properties: { type: { type: 'string', enum: ['solid', 'linear', 'radial'] }, color, color2: color, angle: num(0, 360), assetId: { anyOf: [{ type: 'null' }, uuid] }, overlay: num(0, 1),
+        productBox: { type: 'object', additionalProperties: false, required: ['left', 'top', 'width', 'height'], properties: { left: num(0, 1), top: num(0, 1), width: num(0, 1), height: num(0, 1) } } },
     },
     layers: { type: 'array', maxItems: 300, items: layer },
   },

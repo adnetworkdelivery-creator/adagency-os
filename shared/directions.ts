@@ -25,10 +25,10 @@ type Facts = { product?: { name: string; description?: string; category?: string
 
 const clip = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
 const numbers = (t: string) => t.match(/\d+(?:[.,]\d+)?/g) ?? [];
-const words = (t: string) => t.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+export const words = (t: string) => t.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /** True when `a` can be made into `b` with one or two typing slips. */
-function nearly(a: string, b: string) {
+export function nearly(a: string, b: string) {
   let row = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i++) row = row.reduce<number[]>((next, up, j) => [...next, j ? Math.min(up + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)) : i], []);
   return row[b.length] <= (b.length > 5 ? 2 : 1);

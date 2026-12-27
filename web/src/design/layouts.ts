@@ -1,6 +1,6 @@
 import type { Business, Concept, Product } from '../api.ts';
 import { formatMoney } from '../ui.tsx';
-import { type Doc, type Layer, contrastText, newId } from './types.ts';
+import { type Background, type Doc, type Layer, contrastText, newId } from './types.ts';
 import { parseFeatures } from '../../../shared/features.ts';
 
 // Layout engine: builds an editable layer document from the business brand and a product.
@@ -109,12 +109,13 @@ const bold: LayoutDef = {
     const cap = c.caption ? [text(c, 'Product name', c.caption, m, head.y + head.height + S * 0.01, W - 2 * m, S * 0.04, fg, { fontWeight: 'bold', align: 'center' }, 1)] : [];
     const pTop = Math.max(H * (c.tall ? 0.33 : 0.38), head.y + head.height + S * (c.caption ? 0.07 : 0.03));
     const pBottom = H * (c.tall ? 0.75 : 0.78), btn = H - m - S * 0.1 - (c.tall ? H * 0.08 : 0);
+    const tag = S * (H / W < 1.1 ? 0.26 : 0.32); // a square leaves the product less height
     return { background: bg, layers: [
       ...logo(c, m, top, S * 0.1),
       ...(c.kicker ? [text(c, 'Offer', c.kicker, m, top + S * 0.15, W - 2 * m, S * 0.045, c.accent, { fontWeight: 'bold', uppercase: true, letterSpacing: 3, align: 'center' }, 1)] : []),
       head, ...cap,
       ...product(c, W * 0.1, pTop, W * 0.8, pBottom - pTop),
-      ...priceBadge(c, W - m - S * 0.32, Math.min(H * 0.62, btn - S * 0.32), S * 0.32),
+      ...priceBadge(c, W - m - tag, Math.min(H * 0.62, btn - tag), tag),
       ...button(c, W / 2, btn, W * 0.5, S * 0.1, c.accent),
     ] };
   },
@@ -133,7 +134,7 @@ const clean: LayoutDef = {
       if (desc) { const d = text(c, c.sub ? 'Subheadline' : 'Description', desc.slice(0, 110), x, yy, w, S * 0.032, '#555555', { lineHeight: 1.35 }, 3); out.push(d); yy += d.height + S * 0.03; }
       if (c.price) {
         out.push(text(c, 'Price', c.price, x, yy, w, S * 0.085, c.primary, { fontFamily: c.heading, fontWeight: 'bold' }, 1));
-        if (c.was) out.push(text(c, 'Original price', `was ${c.was}`, x, yy + S * 0.1, w, S * 0.035, '#888888', {}, 1));
+        if (c.was) out.push(text(c, 'Original price', `was ${c.was}`, x, yy + S * 0.1, w, S * 0.035, '#666666', {}, 1));
         yy += S * (c.was ? 0.16 : 0.11);
       }
       if (c.kicker) {
@@ -178,7 +179,7 @@ const split: LayoutDef = {
     copy.push(h); y += h.height + S * 0.03;
     if (c.sub && !c.landscape) { const sb = text(c, 'Subheadline', c.sub, tx, y, tw * 0.62, S * 0.032, fg, { lineHeight: 1.3, opacity: 0.85 }, 2); copy.push(sb); y += sb.height + S * 0.02; }
     else if (c.sub) { const sb = text(c, 'Subheadline', c.sub, tx, y, tw, S * 0.034, fg, { lineHeight: 1.3, opacity: 0.85 }, 3); copy.push(sb); y += sb.height + S * 0.03; }
-    if (c.price) { copy.push(text(c, 'Price', c.price + (c.was ? `  ` : ''), tx, y, tw * 0.6, S * 0.08, fg, { fontFamily: c.heading, fontWeight: 'bold' }, 1)); if (c.was) copy.push(text(c, 'Original price', `was ${c.was}`, tx, y + S * 0.095, tw, S * 0.032, shade(fg === '#FFFFFF' ? '#FFFFFF' : '#111111', fg === '#FFFFFF' ? -0.25 : 0.3), {}, 1)); }
+    if (c.price) { copy.push(text(c, 'Price', c.price + (c.was ? `  ` : ''), tx, y, tw * 0.6, S * 0.08, fg, { fontFamily: c.heading, fontWeight: 'bold' }, 1)); if (c.was) copy.push(text(c, 'Original price', `was ${c.was}`, tx, y + S * 0.095, tw, S * 0.032, fg, {}, 1)); }
     layers.push(...shrinkTo(copy, H - m));
     layers.push(...button(c, block.x + block.w - m - S * 0.36, block.y + block.h - m - S * 0.095, S * 0.36, S * 0.095, c.accent, 'left'));
     layers.push(...logo(c, c.landscape ? tx : W - m - S * 0.2, c.landscape ? H - m - S * 0.09 : m, S * 0.09));
@@ -262,7 +263,7 @@ const minimal: LayoutDef = {
     if (c.caption) { const n = text(c, 'Product name', c.caption, m, 0, S * 0.32, S * 0.03, ink, { fontWeight: 'bold' }, 2); layers.push({ ...n, y: bottom - S * (c.price ? 0.18 : 0.08) - n.height }); }
     if (c.price) {
       layers.push(text(c, 'Price', c.price, m, bottom - S * 0.17, copyW * 0.5, S * 0.05, ink, { fontWeight: 'bold' }, 1));
-      if (c.was) layers.push(text(c, 'Original price', `was ${c.was}`, m, bottom - S * 0.11, copyW * 0.5, S * 0.026, c.scene ? soft : '#777777', {}, 1));
+      if (c.was) layers.push(text(c, 'Original price', `was ${c.was}`, m, bottom - S * 0.11, copyW * 0.5, S * 0.026, c.scene ? soft : '#666666', {}, 1));
     }
     layers.push(...button(c, m, bottom - S * 0.06, S * 0.3, S * 0.065, ink, 'left'));
     return { background: bg, layers };
@@ -300,6 +301,7 @@ const promo: LayoutDef = {
   id: 'promo', label: 'Promo poster',
   build: (i) => {
     const c = ctx(i), { W, H, S } = c, m = S * 0.04, white = '#FFFFFF';
+    const onAccent = contrastText(c.accent), lift = onAccent === white ? pop(S) : {}; // a black shadow only helps white letters
     const side = c.features.slice(0, 3), row = c.features.slice(3, 7);
     const bg = { type: 'radial' as const, color: shade(c.primary, 0.1), color2: shade(c.primary, -0.6) };
     const colW = Math.min(side.length ? W * 0.58 : W - 2 * m, S); // a wider ribbon would tilt into the title
@@ -318,7 +320,7 @@ const promo: LayoutDef = {
     out.push(title);
     let y = title.y + title.height + S * 0.015;
     if (c.ribbon) {
-      const t = text(c, 'Subheadline', c.ribbon, m + S * 0.02, 0, colW - S * 0.04, S * 0.05, white, { fontWeight: 'bold', italic: true, uppercase: true, align: 'center', rotation: -3, fontFamily: c.heading }, 1);
+      const t = text(c, 'Subheadline', c.ribbon, m + S * 0.02, 0, colW - S * 0.04, S * 0.05, onAccent, { fontWeight: 'bold', italic: true, uppercase: true, align: 'center', rotation: -3, fontFamily: c.heading }, 1);
       const rh = t.height + S * 0.03;
       out.push(L({ type: 'shape', name: 'Ribbon', shape: 'rect', x: m * 0.5, y, width: colW, height: rh, rotation: -3, fill: c.accent, fill2: shade(c.accent, -0.35), gradientAngle: 180, ...pop(S) }),
         { ...t, y: y + (rh - t.height) / 2 });
@@ -359,8 +361,8 @@ const promo: LayoutDef = {
 
     if (c.price) {
       out.push(L({ type: 'shape', name: 'Price brush', shape: 'rect', x: -S * 0.02, y: bottom + S * 0.005, width: W * 0.5, height: S * 0.115, rotation: -3, fill: c.accent, fill2: shade(c.accent, -0.4), gradientAngle: 90, ...pop(S) }),
-        text(c, 'Price label', c.was ? `WAS ${c.was}` : 'PRICE', S * 0.06, bottom + S * 0.008, W * 0.4, S * 0.032, white, { fontWeight: 'bold', italic: true, rotation: -3, fontFamily: c.heading }, 1),
-        text(c, 'Price', c.price.replace(/[.,]00$/, ''), S * 0.06, bottom + S * 0.04, W * 0.42, S * 0.075, white, { fontWeight: 'bold', italic: true, rotation: -3, fontFamily: c.heading, ...pop(S) }, 1));
+        text(c, 'Price label', c.was ? `WAS ${c.was}` : 'PRICE', S * 0.06, bottom + S * 0.008, W * 0.4, S * 0.032, onAccent, { fontWeight: 'bold', italic: true, rotation: -3, fontFamily: c.heading }, 1),
+        text(c, 'Price', c.price.replace(/[.,]00$/, ''), S * 0.06, bottom + S * 0.04, W * 0.42, S * 0.075, onAccent, { fontWeight: 'bold', italic: true, rotation: -3, fontFamily: c.heading, ...lift }, 1));
     }
     const phone = c.b.phone?.trim(), green = '#25D366', dot = phone ? green : c.accent;
     const pw = c.price ? W - m - W * 0.52 : W * 0.6, ph = S * 0.09, px = c.price ? W * 0.52 : (W - pw) / 2, py = H - S * 0.125, cd = ph * 1.15;
@@ -411,7 +413,7 @@ export function productSlot(i: LayoutInput & { concept: Concept }) {
   return { left, top, width: Math.min(1, (l.x + l.width) / W) - left, height: Math.min(1, (l.y + l.height) / H) - top };
 }
 
-export type SceneImage = { id: string; withProduct: boolean; light?: boolean };
+export type SceneImage = { id: string; withProduct: boolean; light?: boolean; productBox?: Background['productBox'] };
 
 /** A concept over an AI photo scene. When the scene already shows the product (withProduct), the layout leaves the photo out. */
 export function buildScene(i: LayoutInput & { concept: Concept }, bg: SceneImage): Doc {
@@ -419,7 +421,7 @@ export function buildScene(i: LayoutInput & { concept: Concept }, bg: SceneImage
   const light = !!bg.light && i.concept.layout === 'minimal'; // dark copy on a bright scene
   const doc = buildConcept({ ...i, scene: light ? 'light' : true, concept: { ...i.concept, background: 'layout' },
     ...(bg.withProduct ? { productAssetId: null, product: i.product && { ...i.product, imageAssetId: null } } : {}) });
-  const background = { type: 'solid' as const, color: '#111111', assetId: bg.id, overlay: light ? 0 : 0.12 };
+  const background = { type: 'solid' as const, color: '#111111', assetId: bg.id, overlay: light ? 0 : 0.12, productBox: bg.productBox };
   if (own) return { background, layers: doc.layers };
   // darken only the areas beside the product, and give the copy a shadow, so it reads on a bright photo
   const s = productSlot(i) ?? { left: 0.3, top: 0.3, width: 0.4, height: 0.4 };

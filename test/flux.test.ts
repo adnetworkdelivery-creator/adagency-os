@@ -47,11 +47,14 @@ test('fluxImage posts a multipart form (prompt, size, product photo) to FLUX.2 k
   } finally { srv.close(); delete process.env.CLOUDFLARE_ACCOUNT_ID; delete process.env.CLOUDFLARE_API_TOKEN; }
 });
 
-test('fluxSize keeps the poster shape with a 1024 long side in multiples of 16', () => {
+test('fluxSize keeps the poster shape near its real pixels, within the model range, in multiples of 16', () => {
   assert.deepEqual(fluxSize(1080, 1080), { width: 1024, height: 1024 });
-  assert.deepEqual(fluxSize(1080, 1350), { width: 816, height: 1024 });
-  assert.deepEqual(fluxSize(1080, 1920), { width: 576, height: 1024 });
-  assert.deepEqual(fluxSize(1200, 628), { width: 1024, height: 528 });
+  assert.deepEqual(fluxSize(1080, 1350), { width: 1024, height: 1280 });
+  assert.deepEqual(fluxSize(1080, 1920), { width: 1024, height: 1824 });
+  assert.deepEqual(fluxSize(1200, 628), { width: 1200, height: 624 });
+  assert.deepEqual(fluxSize(1920, 1080), { width: 1824, height: 1024 });
+  assert.deepEqual(fluxSize(1920, 700), { width: 1920, height: 704 });
+  assert.deepEqual(fluxSize(2480, 3508), { width: 1024, height: 1456 });
 });
 
 test('backgroundPrompt places the photographed product in a text-free scene, or draws the scene alone', () => {

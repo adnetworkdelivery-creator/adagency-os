@@ -9,7 +9,7 @@ test('layouts keep their copy on the poster; on an AI photo scene nothing covers
     const { LAYOUTS, buildConcept, buildScene, productSlot } = await vite.ssrLoadModule('/web/src/design/layouts.ts');
     const business = { name: 'Shop', currency: 'ZAR', logoAssetId: null, phone: '', brand: { colors: [] }, adPreferences: {} };
     const product = { name: 'Smart Speaker', price: '1299.00', compareAtPrice: '1599.00', offer: 'Save R300', description: '', category: '', imageAssetId: 'photo' };
-    for (const { id } of LAYOUTS) for (const [W, H] of [[1080, 1080], [1080, 1350], [1080, 1920], [1200, 628]]) {
+    for (const { id } of LAYOUTS) for (const [W, H] of [[1080, 1080], [1080, 1350], [1080, 1920], [1200, 628], [1920, 1080], [1920, 700]]) {
       const at = `${id} ${W}x${H}`;
       const concept = { name: 'x', rationale: '', layout: id, background: 'rays', headline: 'Sound that fills rooms', subheadline: 'Rich audio for every home', offer: 'Save R300', cta: 'Shop now', primary: '#FFD400', accent: '#E30613', badge: 'none', uppercase: false, features: [] };
       for (const badge of ['burst', 'circle', 'rounded', 'ribbon']) for (const headline of [concept.headline, 'The best smart speaker for every room in your home']) {
