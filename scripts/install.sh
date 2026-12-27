@@ -28,6 +28,8 @@ TOKEN_ENCRYPTION_KEY=$(openssl rand -base64 32)
 # ANTHROPIC_API_KEY=
 # META_APP_ID=
 # META_APP_SECRET=
+# SMTP_USER=
+# SMTP_PASS=
 EOF
   echo "Created .env for $DOMAIN (back it up: it holds the database passwords and the token key)."
 fi

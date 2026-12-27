@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { NavLink, Route, Routes, Link, useNavigate, useLocation } from 'react-router-dom';
 import { api, ApiError, type Me, type Role } from './api.ts';
 import { MODULES } from './modules.ts';
@@ -25,11 +25,14 @@ import type { Business } from './api.ts';
 
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
+  const [notice, setNotice] = useState('');
+  const { pathname } = useLocation(), nav = useNavigate();
   const refresh = useCallback(() => api<Me>('GET', '/me').then(setMe, (e) => (e instanceof ApiError && e.status === 401 ? setMe(null) : Promise.reject(e))), []);
   useEffect(() => { refresh(); }, [refresh]);
 
+  if (pathname === '/reset') return <ResetPage onDone={() => { setNotice('Your password is changed. Sign in with the new one.'); setMe(null); nav('/', { replace: true }); }} />;
   if (me === undefined) return <div className="center muted">Loading…</div>;
-  if (me === null) return <AuthPage onDone={refresh} />;
+  if (me === null) return <AuthPage notice={notice} onDone={() => { setNotice(''); refresh(); }} />;
   return <Shell me={me} refresh={refresh} />;
 }
 
@@ -41,8 +44,50 @@ const Logo = () => (
 );
 
 // ---------------------------------------------------------------- auth
-function AuthPage({ onDone }: { onDone: () => void }) {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+const AuthLayout = ({ children }: { children: ReactNode }) => (
+  <div className="auth">
+    <div className="auth-brand">
+      <Logo />
+      <h1>One product photo, three posters to choose from.</h1>
+      <p>Pick the one you like, edit anything on it, and schedule it to Facebook and Instagram. Each client's work stays separate.</p>
+    </div>
+    {children}
+  </div>
+);
+
+/** Opened from the one-time link; the token is after the # in the address. */
+function ResetPage({ onDone }: { onDone: () => void }) {
+  const [token] = useState(() => location.hash.slice(1));
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { history.replaceState(history.state, '', '/reset'); }, []); // keep the token out of the browser history
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+    if (f.password !== f.again) return setError('The two passwords are not the same.');
+    setError(''); setBusy(true);
+    try { await api('POST', '/auth/reset', { token, password: f.password }); onDone(); } catch (err) { setError((err as Error).message); setBusy(false); }
+  };
+  return (
+    <AuthLayout>
+      <form className="card auth-card" onSubmit={submit}>
+        <h2>Choose a new password</h2>
+        {token ? <>
+          <label>New password<input name="password" type="password" required minLength={10} maxLength={200} autoComplete="new-password" autoFocus /><small className="muted">At least 10 characters.</small></label>
+          <label>New password again<input name="again" type="password" required autoComplete="new-password" /></label>
+          <p className="muted small">This signs you out on every device.</p>
+        </> : <p>Open the full link from your email again, or ask for a new one.</p>}
+        {error && <div className="error" role="alert">{error}</div>}
+        {token && <button className="btn primary" disabled={busy}>{busy ? 'Please wait…' : 'Change password'}</button>}
+        <a className="btn link" href="/">Back to sign in</a>
+      </form>
+    </AuthLayout>
+  );
+}
+
+function AuthPage({ onDone, notice }: { onDone: () => void; notice: string }) {
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login');
+  const [sentTo, setSentTo] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -52,34 +97,34 @@ function AuthPage({ onDone }: { onDone: () => void }) {
     const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
     try {
       await api('POST', `/auth/${mode}`, f);
-      onDone();
+      if (mode === 'forgot') setSentTo(f.email); else onDone();
     } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   };
 
+  const go = (m: typeof mode) => { setMode(m); setError(''); setSentTo(''); };
   return (
-    <div className="auth">
-      <div className="auth-brand">
-        <Logo />
-        <h1>One product photo, three posters to choose from.</h1>
-        <p>Pick the one you like, edit anything on it, and schedule it to Facebook and Instagram. Each client's work stays separate.</p>
-      </div>
+    <AuthLayout>
       <form className="card auth-card" onSubmit={submit}>
-        <h2>{mode === 'login' ? 'Sign in' : 'Create your workspace'}</h2>
-        {mode === 'register' && <>
-          <label>Your name<input name="name" required maxLength={120} autoComplete="name" /></label>
-          <label>Agency / workspace name<input name="workspaceName" required maxLength={120} /></label>
+        <h2>{{ login: 'Sign in', register: 'Create your workspace', forgot: 'Reset your password' }[mode]}</h2>
+        {notice && mode === 'login' && <div className="notice" role="status">{notice}</div>}
+        {sentTo ? <p role="status">If {sentTo} has an account, a link is on its way. It works for 1 hour. Check the spam folder if you don't see it.</p> : <>
+          {mode === 'register' && <>
+            <label>Your name<input name="name" required maxLength={120} autoComplete="name" /></label>
+            <label>Agency / workspace name<input name="workspaceName" required maxLength={120} /></label>
+          </>}
+          <label>Email<input name="email" type="email" required autoComplete="email" /></label>
+          {mode !== 'forgot' && <label>Password<input name="password" type="password" required minLength={mode === 'register' ? 10 : 1} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
+            {mode === 'register' && <small className="muted">At least 10 characters.</small>}
+          </label>}
+          {error && <div className="error" role="alert">{error}</div>}
+          <button className="btn primary" disabled={busy}>{busy ? 'Please wait…' : { login: 'Sign in', register: 'Create account', forgot: 'Email me a link' }[mode]}</button>
         </>}
-        <label>Email<input name="email" type="email" required autoComplete="email" /></label>
-        <label>Password<input name="password" type="password" required minLength={mode === 'register' ? 10 : 1} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
-          {mode === 'register' && <small className="muted">At least 10 characters.</small>}
-        </label>
-        {error && <div className="error" role="alert">{error}</div>}
-        <button className="btn primary" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}</button>
-        <button type="button" className="btn link" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); }}>
-          {mode === 'login' ? 'New here? Create an account' : 'Have an account? Sign in'}
+        {mode === 'login' && <button type="button" className="btn link" onClick={() => go('forgot')}>Forgot password?</button>}
+        <button type="button" className="btn link" onClick={() => go(mode === 'login' ? 'register' : 'login')}>
+          {{ login: 'New here? Create an account', register: 'Have an account? Sign in', forgot: 'Back to sign in' }[mode]}
         </button>
       </form>
-    </div>
+    </AuthLayout>
   );
 }
 
@@ -203,7 +248,7 @@ function BusinessSwitch({ orgId }: { orgId: string }) {
 }
 
 // ---------------------------------------------------------------- pages
-type Integrations = { ffmpeg: { available: boolean; detail: string | null }; meta: { configured: boolean; activeConnections: number }; ai: { configured: boolean; model: string }; cutout: { available: boolean }; imageGen: { configured: boolean }; aiMonthUsd: number };
+type Integrations = { ffmpeg: { available: boolean; detail: string | null }; meta: { configured: boolean; activeConnections: number }; ai: { configured: boolean; model: string }; cutout: { available: boolean }; imageGen: { configured: boolean }; mail: { configured: boolean }; aiMonthUsd: number };
 type AuditEntry = { id: number; action: string; target: string | null; meta: object; created_at: string; user_name: string | null };
 
 function Dashboard({ me }: { me: Me }) {
@@ -302,6 +347,7 @@ function Integrations() {
           detail={data.ai.configured ? `${data.ai.model} · this month $${data.aiMonthUsd.toFixed(2)} (from our request log; local models are free)` : 'Not configured. Set OLLAMA_URL (free, local) or ANTHROPIC_API_KEY (pay per use) on the server.'} />
         <Status ok={data.cutout.available} label="Background removal (local ISNet model, free)" detail={data.cutout.available ? 'Installed, runs on this server' : 'Model not downloaded. Run npm run models on the server (≈180 MB).'} />
         <Status ok={data.meta.configured} label="Meta Marketing API (official, OAuth)" detail={data.meta.configured ? `Meta app configured · ${data.meta.activeConnections} business${data.meta.activeConnections === 1 ? '' : 'es'} with a verified connection (connect each in Meta Ads Manager)` : 'Not configured. Set META_APP_ID, META_APP_SECRET, PUBLIC_URL and TOKEN_ENCRYPTION_KEY (see docs/META_SETUP.md).'} />
+        <Status ok={data.mail.configured} label="Email for password resets (SMTP, free with Gmail)" detail={data.mail.configured ? 'Settings added. Use “Forgot password?” to test it' : 'Not configured. Set SMTP_USER, SMTP_PASS and PUBLIC_URL (see docs/DEPLOY.md). Until then, npm run reset-link on the server makes a link.'} />
       </ul></div>}
     </Page>
   );

@@ -23,6 +23,8 @@ import { postRoutes } from './posts.ts';
 import { analyticsRoutes } from './analytics.ts';
 import { metaRoutes, metaConfigFromEnv, graphClient, type MetaConfig, type MetaGraph } from './meta.ts';
 import { HttpError } from './http.ts';
+import { mailFromEnv, type SendMail } from './mail.ts';
+import { passwordResetRoutes } from './password-reset.ts';
 import { MAX_UPLOAD_BYTES } from './storage.ts';
 import { hashPassword, verifyPassword, DUMMY_HASH, newSessionToken, hashToken, can, permissionsFor, ROLE_RANK, type Role, type Permission } from './auth.ts';
 
@@ -42,7 +44,7 @@ const role = { type: 'string', enum: ['owner', 'admin', 'editor', 'viewer', 'cli
 const uuid = { type: 'string', format: 'uuid' } as const;
 const body = (properties: object, required: string[]) => ({ body: { type: 'object', additionalProperties: false, properties, required } });
 
-export async function buildApp(db: Db, opts: { production?: boolean; logger?: boolean; ai?: AiCall | null; meta?: { cfg: MetaConfig; graph: MetaGraph } | null } = {}) {
+export async function buildApp(db: Db, opts: { production?: boolean; logger?: boolean; ai?: AiCall | null; meta?: { cfg: MetaConfig; graph: MetaGraph } | null; mail?: SendMail | null; publicUrl?: string } = {}) {
   const app = Fastify({ logger: opts.logger ?? false, trustProxy: true, bodyLimit: 1_000_000, ajv: { customOptions: { removeAdditional: false } } });
   const secureCookie = !!opts.production;
 
@@ -161,6 +163,9 @@ export async function buildApp(db: Db, opts: { production?: boolean; logger?: bo
     return { ok: true };
   });
 
+  const mail = opts.mail === undefined ? mailFromEnv() : opts.mail, publicUrl = opts.publicUrl ?? process.env.PUBLIC_URL;
+  await app.register(passwordResetRoutes, { db, mail, publicUrl });
+
   app.post('/api/auth/logout', { preHandler: requireAuth }, async (req, reply) => {
     await db.query('DELETE FROM sessions WHERE token_hash = $1', [req.auth.tokenHash]);
     reply.clearCookie(COOKIE, { path: '/' });
@@ -274,6 +279,7 @@ export async function buildApp(db: Db, opts: { production?: boolean; logger?: bo
     ai: { configured: !!ai, model: AI_MODEL },
     cutout: { available: cutoutAvailable() },
     imageGen: { configured: fluxConfigured() },
+    mail: { configured: !!mail && !!publicUrl },
     // AI spend this calendar month, from our own request log (the provider's invoice is authoritative).
     aiMonthUsd: Number((await tenant(req, async (tx) => (await tx.query("SELECT coalesce(sum(cost_usd), 0) AS s FROM ai_requests WHERE created_at >= date_trunc('month', now())")).rows[0].s))),
   }));
