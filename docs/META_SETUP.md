@@ -35,6 +35,10 @@ AdAgency OS uses the official Meta Marketing API (Graph API v26.0 by default). M
 | `pages_show_list`, `pages_read_engagement` | List the Facebook Pages ads run from | 11 |
 | `instagram_basic` | List the Instagram professional accounts linked to those Pages | 11 |
 | `ads_management` | Create campaigns, change budgets, targeting and status, delete — each only after an admin approves that exact change | 12 |
+| `pages_manage_posts` | Publish ordinary posts to the Facebook Pages you choose, after approval | Posts |
+| `instagram_content_publish` | Publish ordinary posts to the Instagram accounts you choose, after approval | Posts |
+
+**Add all of these to your Meta app** (App Dashboard → Use cases → Permissions, and your Login configuration if you use `META_CONFIG_ID`) before connecting. Facebook shows "Invalid Scopes" and refuses to connect when an app asks for a permission it does not have.
 
 ## 3. Access levels, App Review and business verification
 
@@ -78,3 +82,15 @@ Long-lived user tokens expire. For agencies running many clients, a **System Use
 - **Objectives:** awareness (reach), traffic (link clicks), engagement, and website leads or sales (need your pixel / dataset ID). App promotion is not supported.
 - **Placements:** Advantage+ (default) or manual Facebook/Instagram feed, Stories and Reels. Messenger Stories is not offered (removed in v26).
 - **App Review** for `ads_management` needs a screencast of preparing a campaign, the approval screen and the result in Ads Manager.
+
+## 6. Posting to Facebook and Instagram (no ad spend)
+
+Posting is free: Meta charges nothing for the API and no advertising account is used.
+
+- **Reconnect once.** Connections made before this feature lack the two posting permissions. Reconnect each business, then tick its Page and Instagram account.
+- **Instagram account type.** It must be a Business or Creator account linked to a Facebook Page.
+- **Public address.** Facebook Pages receive the picture directly, so they also work from a computer at home. Instagram downloads the picture from this server, so `PUBLIC_URL` must be an https address that the internet can reach. The link it gets is encrypted, names one picture and stops working after an hour.
+- **How a post goes out.** Calendar → New post stores the picture, caption, account and time and asks for approval, one request per account. An admin approves exactly that. At the chosen time the server sends it once and never retries, so a post cannot appear twice.
+- **The server must be running at the scheduled time.** A post that is more than an hour late is not sent; the calendar shows it as failed so you can schedule it again.
+- **Instagram limits:** 4:5 to 1.91:1 pictures up to 8 MB, 2,200 characters, 30 hashtags, 20 mentions, and 100 posts per account in 24 hours. Stories, reels, videos and carousels are not supported here yet.
+- **Clients' accounts** need Advanced access (App Review) for both posting permissions. Until then posting works for people with a role on your app.

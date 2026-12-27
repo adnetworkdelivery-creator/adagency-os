@@ -35,7 +35,9 @@ function routes() {
 }
 // Routes that must work without a session: sign-up/in, health, and Meta's own callbacks (state- or HMAC-checked).
 const PUBLIC = new Set(['POST /api/auth/register', 'POST /api/auth/login', 'POST /api/auth/logout', 'GET /api/health', 'GET /api/meta/callback',
-  'POST /api/meta/deauthorize', 'POST /api/meta/data-deletion', 'GET /api/meta/deletion-status', 'GET /api/meta/authorize', 'GET /api/meta/invite/:token', 'GET /api/me']);
+  'POST /api/meta/deauthorize', 'POST /api/meta/data-deletion', 'GET /api/meta/deletion-status', 'GET /api/meta/authorize', 'GET /api/meta/invite/:token', 'GET /api/me',
+  'GET /api/public/post-image', // Instagram fetches a post's picture; needs an encrypted link that expires (posts.test.ts)
+]);
 const fill = (p: string, id: string) => p.replace(/:[a-zA-Z]+/g, id);
 const inject = (method: string, url: string, cookie?: string) => app.inject({ method: method as any, url, headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
   payload: method === 'GET' ? undefined : '{}' });

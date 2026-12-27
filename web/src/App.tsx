@@ -15,6 +15,7 @@ const MetaPage = lazy(() => import('./Meta.tsx').then((m) => ({ default: m.MetaP
 const CampaignsPage = lazy(() => import('./Campaigns.tsx').then((m) => ({ default: m.CampaignsPage })));
 const CampaignEditor = lazy(() => import('./Campaigns.tsx').then((m) => ({ default: m.CampaignEditor })));
 const ApprovalsPage = lazy(() => import('./Campaigns.tsx').then((m) => ({ default: m.ApprovalsPage })));
+const CalendarPage = lazy(() => import('./Calendar.tsx').then((m) => ({ default: m.CalendarPage })));
 const AnalyticsPage = lazy(() => import('./Analytics.tsx').then((m) => ({ default: m.AnalyticsPage })));
 const StrategistPage = lazy(() => import('./Strategist.tsx').then((m) => ({ default: m.StrategistPage })));
 import type { Business } from './api.ts';
@@ -118,6 +119,7 @@ function Shell({ me, refresh }: { me: Me; refresh: () => void }) {
               <Route path="/agent" element={<AgentPage me={me} />} />
               <Route path="/strategist" element={<StrategistPage me={me} />} />
               <Route path="/meta" element={<MetaPage me={me} />} />
+              <Route path="/calendar" element={<CalendarPage me={me} />} />
               <Route path="/analytics" element={<AnalyticsPage me={me} />} />
               <Route path="/campaigns" element={<CampaignsPage me={me} />} />
               <Route path="/campaigns/:id" element={<CampaignEditor me={me} />} />

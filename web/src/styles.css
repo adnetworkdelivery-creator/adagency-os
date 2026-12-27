@@ -458,3 +458,30 @@ label.inline select, label.inline input[type=checkbox] { width: auto; }
 .quality li { color: var(--warn); }
 .quality .linkish { all: unset; cursor: pointer; text-decoration: underline; }
 .quality .linkish:focus-visible { outline: 2px solid currentColor; }
+
+/* ---------- posts calendar ---------- */
+.approval-img { display: block; max-width: min(320px, 100%); max-height: 400px; border-radius: 8px; margin: 10px 0; }
+.approval-table td { white-space: pre-wrap; overflow-wrap: anywhere; }
+.cal-nav { margin-bottom: 12px; }
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+.cal-head, .cal-day { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 6px; }
+.cal-head { color: var(--muted); font-size: 12px; }
+.cal-day { min-height: 92px; display: flex; flex-direction: column; gap: 4px; }
+.cal-day.off > small { opacity: .45; }
+.cal-day.today > small { color: var(--ok); font-weight: 700; }
+.cal-long { display: none; }
+.cal-post { font: inherit; font-size: 12px; text-align: left; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-left: 3px solid var(--muted); border-radius: 6px; padding: 4px 6px; cursor: pointer; display: grid; min-width: 0; }
+.cal-post > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-post span { color: var(--muted); }
+.cal-post[aria-pressed=true] { background: var(--panel); border-color: var(--text); }
+.cal-pending { border-left-color: var(--warn); } .cal-approved, .cal-executing, .cal-done { border-left-color: var(--ok); } .cal-failed { border-left-color: var(--danger, #ff6b6b); }
+.cal-form, .cal-detail { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; }
+.cal-form > div { display: grid; gap: 12px; align-content: start; }
+.cal-detail { grid-template-columns: 200px minmax(0, 1fr); }
+.cal-detail img, .cal-preview img { width: 100%; border-radius: 8px; display: block; }
+.cal-preview { margin: 0; } .cal-preview figcaption { margin-top: 8px; }
+.cal-caption { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .cal-form, .cal-detail { grid-template-columns: minmax(0, 1fr); } .cal-detail img, .cal-preview { max-width: 260px; }
+  .cal { display: block; } .cal-head, .cal-day.empty-day { display: none; } .cal-day { min-height: 0; } .cal-long { display: inline; }
+}

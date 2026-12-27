@@ -117,8 +117,8 @@ export async function markMediaFailed(db: Db, orgId: string, mediaId: string, er
   await withTenant(db, orgId, (tx) => tx.query(`UPDATE media SET status = 'failed', error = $2 WHERE id = $1`, [mediaId, error.slice(0, 500)]));
 }
 
-export const enqueue = (tx: Tx, orgId: string, kind: string, payload: object) =>
-  tx.query('INSERT INTO jobs (org_id, kind, payload) VALUES ($1, $2, $3)', [orgId, kind, payload]);
+export const enqueue = (tx: Tx, orgId: string, kind: string, payload: object, runAfter: Date | null = null) =>
+  tx.query('INSERT INTO jobs (org_id, kind, payload, run_after) VALUES ($1, $2, $3, coalesce($4, now()))', [orgId, kind, payload, runAfter]);
 
 // ---------------------------------------------------------------- HTTP
 const VIDEO_PURPOSES = ['clip', 'product_demo', 'testimonial', 'other'];
